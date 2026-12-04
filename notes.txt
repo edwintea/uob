@@ -16,11 +16,24 @@ app layer:
 
 cd ~/Documents/interview/a-it/uob/uob-genai-data-pipeline
 docker compose down
+==== build images===
 docker build --target build -t genai-frontend:k3s ./frontend
 docker build -t genai-backend:k3s ./backend
 docker save genai-backend:k3s | sudo k3s ctr images import -
 docker save genai-frontend:k3s | sudo k3s ctr images import -
 sudo k3s ctr images ls | grep genai-
+
+== end build image====
+
+============ rebuild image and re deploy k3s =========
+
+docker build -t genai-backend:k3s . && docker save genai-backend:k3s -o /tmp/genai-backend-k3s.tar && k3s ctr -n k8s.io images import /tmp/genai-backend-
+k3s.tar && rm -f /tmp/genai-backend-k3s.tar
+
+redepoy:
+kubectl rollout restart deployment/celery-worker deployment/backend && kubectl rollout status deployment/celery-worker && kubectl rollout status deployment/backend
+
+======================
 
 run kube:
 kubectl apply -f ~/k3s-genai/workbench.yaml && kubectl get pvc,pods,svc
@@ -59,3 +72,115 @@ kubectl scale deployment redis backend celery-worker frontend --replicas=1
 kubectl get endpointslices -n uob
 
 kubectl delete -f workbench.yaml
+
+kubectl logs -f backend-fcbdfdd46-qwzjg
+
+kubectl exec -it deploy/backend -- python3 -c "import os, chromadb; c = chromadb.PersistentClient(path=os.getenv('CHROMA_PERSIST_DIR', '/app/data/chroma')); c.delete_collection('genai_rag_chunks'); print('Koleksi berhasil dihapus')"
+
+
+docker save genai-backend:k3s -o /tmp/genai-backend-k3s.tar && k3s ctr -n k8s.io images import /tmp/genai-backend-k3s.tar && rm -f /tmp/genai-backend-k3s.tar
+
+==== restart and see log===
+kubectl rollout restart deployment/backend deployment/celery-worker && kubectl rollout status deployment/backend && kubectl rollout status deployment/celery-worker
+
+kubectl rollout restart deploy/celery-worker deploy/backend -n uob && kubectl rollout status deploy/celery-worker -n uob && kubectl rollout status deploy/backend -n uob
+
+then see:
+kubectl logs -f --tail=100 deploy/celery-worker -n uob
+
+run script in backend:
+kubectl exec -n uob deploy/backend -- python3 -c "import chromadb; client = chromadb.PersistentClient(path='/app/data/chroma'); cols = client.list_collections(); print('Collections:', [c.name for c in cols]); [print(c.name, 'count:', c.count(), 'peek:', c.peek(limit=2)) for c in cols]"
+
+
+kubectl exec -n uob deploy/backend -- python3 -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/api/overview').read().decode())"
+
+
+== ollama =========
+ollama serve
+snap stop ollama
+
+OLLAMA_HOST=0.0.0.0:11434 ollama serve
+
+set to ollama config:
+snap set ollama host=0.0.0.0:11434 && snap restart ollama
+
+uji koneksi:
+kubectl exec deploy/celery-worker -- python3 -c "import urllib.request; print(urllib.request.urlopen('http://10.42.0.1:11434/api/tags', timeout=10).status)"
+
+==================================================
+url ollama:http://localhost:11434
+ollama pipeline:
+[UPSTREAM SOURCES]
+  API Feed / SFTP Batch / Policy Docs / Runbooks
+                        │
+                        ▼
+[FASTAPI INGESTION LAYER] (main.py + schemas.py)
+  Validasi payload ──► Buat job_id ──► Dispatch task ke Redis Broker
+                                             │
+                                             ▼
+[CELERY WORKER PIPELINE] (celery_app.py + tasks.py)
+  1. Normalize teks
+  2. Data Quality (DQ) check & chunking (chunk_size + overlap)
+  3. Enrich metadata (domain, source_system, dq_score, dll.)
+  4. Panggil Ollama (nomic-embed-text) untuk ubah chunk -> vektor
+  5. Upsert vektor + teks + metadata ke ChromaDB & update state
+                        │
+                        ▼
+[OLLAMA + CHROMADB] (vector_store.py + data/chroma/)
+  Ollama (/api/embed) ──► Vektor embedding (768-d untuk nomic-embed-text)
+  ChromaDB            ──► Menyimpan vektor, dokumen, metadata & indeks HNSW
+                        │
+                        ▼
+[DOWNSTREAM CONSUMERS]
+  GET /api/search (query di-embed via Ollama -> similarity search ChromaDB)
+  GET /api/overview, /api/jobs/{id}, /api/chunks (monitoring & state)
+  Aplikasi klien / GenAI / UI / Agen
+  
+ SUMMARY:
+ Fase 1: Persiapan & Indexing Data (Sampai Data Siap Dicari)
+Di proyek kamu (uob-genai-data-pipeline), keempat tahap pertama ini dijalankan oleh endpoint POST /api/ingest dan worker Celery:
+Data Ingestion & Normalization (Ekstraksi & Pembersihan)
+Mengumpulkan dokumen mentah (SOP, kebijakan, API feed, atau file), membersihkan spasi/karakter berlebih, memeriksa kualitas data (Data Quality check), serta menempelkan metadata penting seperti domain, source_system, dan document_title.
+Chunking (Pemecahan Teks)
+Memotong dokumen panjang menjadi potongan kecil (chunks) dengan ukuran dan overlap tertentu (misalnya chunk_size=350, overlap=50) agar tiap potongan punya konteks utuh dan tidak melebihi batas token model.
+Embedding Generation (Konversi ke Vektor)
+Mengirim tiap chunk ke model embedding (nomic-embed-text di Ollama) untuk diubah menjadi deretan angka (vektor 768 dimensi) yang merepresentasikan makna semantik teks tersebut.
+Vector Storage / Indexing (Penyimpanan ke Vector DB)
+Menyimpan vektor 768-d, teks asli chunk, dan metadata ke dalam vector database (ChromaDB di koleksi genai_rag_chunks). Sampai di titik ke-4 ini, basis pengetahuan sudah berstatus "siap RAG".
+Fase 2: Retrieval & Generation (Saat Pengguna Bertanya)
+Retrieval (Pencarian Konteks Relevan)
+Saat pengguna mengirim pertanyaan, teks pertanyaan diubah menjadi vektor menggunakan model embedding yang sama (nomic-embed-text), lalu ChromaDB mencari top-k chunk dengan jarak vektor terdekat (seperti GET /api/search di backend kamu).
+Prompt Augmentation & Generation (Perakitan Jawaban oleh LLM)
+Potongan chunk paling relevan yang ditemukan digabungkan bersama pertanyaan asli pengguna ke dalam satu prompt, lalu dikirim ke LLM (generator) untuk merangkai jawaban akhir yang akurat dan berdasarkan dokumen internal tersebut.
+
+chunk:
+from typing import List
+
+
+def chunk_words(text: str, chunk_size: int = 350, overlap: int = 50) -> List[str]:
+    """Memecah teks menjadi chunk berbasis kata dengan perlindungan boundary."""
+    if chunk_size <= 0:
+        raise ValueError("chunk_size harus lebih besar dari 0.")
+
+    words = text.split()
+    if not words:
+        return []
+
+    # Cegah overlap negatif atau overlap >= chunk_size yang membuat step <= 0
+    safe_overlap = min(max(0, overlap), chunk_size - 1)
+    step = max(1, chunk_size - safe_overlap)
+
+    chunks: List[str] = []
+    for start in range(0, len(words), step):
+        piece = " ".join(words[start : start + chunk_size]).strip()
+        if piece:
+            chunks.append(piece)
+        if start + chunk_size >= len(words):
+            break
+
+    return chunks
+
+
+
+
+	

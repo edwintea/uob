@@ -1,14 +1,19 @@
 import hashlib
+import logging
 import math
 import os
 from typing import Any, Dict, List, Optional
+
 import chromadb
 import ollama
+
+logger = logging.getLogger(__name__)
 
 CHROMA_PERSIST_DIR = os.getenv("CHROMA_PERSIST_DIR", "/app/data/chroma")
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434")
 EMBED_MODEL = os.getenv("EMBED_MODEL", "nomic-embed-text")
-COLLECTION_NAME = "genai_rag_chunks"
+COLLECTION_NAME = os.getenv("CHROMA_COLLECTION", "genai_rag_chunks")
+NOMIC_EMBED_DIM = int(os.getenv("EMBED_DIM", "768"))
 
 os.makedirs(CHROMA_PERSIST_DIR, exist_ok=True)
 _chroma_client = chromadb.PersistentClient(path=CHROMA_PERSIST_DIR)
@@ -19,8 +24,18 @@ def get_collection():
     return _chroma_client.get_or_create_collection(name=COLLECTION_NAME)
 
 
-def _fallback_embedding(text: str, dim: int = 384) -> List[float]:
-    """Fallback vektor deterministik jika server/model Ollama belum tersedia."""
+def _extract_embeddings(resp: Any) -> List[List[float]]:
+    if resp is None:
+        return []
+    if isinstance(resp, dict):
+        emb = resp.get("embeddings")
+    else:
+        emb = getattr(resp, "embeddings", None)
+    return list(emb) if emb else []
+
+
+def _fallback_embedding(text: str, dim: int = NOMIC_EMBED_DIM) -> List[float]:
+    """Fallback vektor deterministik (768-d) jika Ollama belum tersedia."""
     vec = [0.0] * dim
     tokens = text.lower().split() or ["empty"]
     for idx, tok in enumerate(tokens):
@@ -33,22 +48,23 @@ def _fallback_embedding(text: str, dim: int = 384) -> List[float]:
 
 
 def embed_texts(texts: List[str]) -> tuple[List[List[float]], str]:
-    """Menghasilkan vector embedding via Ollama; otomatis fallback bila Ollama offline."""
+    """Menghasilkan vector embedding via Ollama nomic-embed-text dengan fallback deterministik."""
     if not texts:
         return [], "none"
     try:
         resp = _ollama_client.embed(model=EMBED_MODEL, input=texts)
-        embeddings = resp.get("embeddings") or []
+        embeddings = _extract_embeddings(resp)
         if len(embeddings) == len(texts) and len(embeddings[0]) > 0:
             return embeddings, f"ollama:{EMBED_MODEL}"
-    except Exception:
-        pass
+        logger.warning("Respons embedding Ollama tidak sesuai jumlah/dimensi input.")
+    except Exception as exc:
+        logger.warning("Gagal memanggil Ollama (%s) di %s: %s", EMBED_MODEL, OLLAMA_BASE_URL, exc)
 
-    return [_fallback_embedding(t) for t in texts], "local-hash-fallback"
+    return [_fallback_embedding(t, dim=NOMIC_EMBED_DIM) for t in texts], "local-hash-fallback"
 
 
 def upsert_chunks_to_vectordb(job_id: str, chunks: List[Dict[str, Any]]) -> dict:
-    """Menghapus chunk lama milik job_id (jika re-run) lalu menyimpan embedding baru ke ChromaDB."""
+    """Menghapus chunk lama milik job_id lalu menyimpan embedding baru ke ChromaDB."""
     collection = get_collection()
 
     existing = collection.get(where={"job_id": job_id})
@@ -73,6 +89,7 @@ def upsert_chunks_to_vectordb(job_id: str, chunks: List[Dict[str, Any]]) -> dict
             "chunk_index": int(c["chunk_index"]),
             "word_count": int(c["metadata"].get("word_count", 0)),
             "dq_score": float(c["metadata"].get("dq_score", 0.0)),
+            "embedding_provider": provider,
         }
         for c in chunks
     ]
