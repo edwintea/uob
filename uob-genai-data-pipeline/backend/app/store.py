@@ -1,38 +1,64 @@
+import fcntl
 import json
 import os
+import tempfile
 from datetime import datetime
-from threading import Lock
-from typing import Dict, List, Optional
+from typing import List, Optional
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data")
 STATE_FILE = os.path.join(DATA_DIR, "pipeline_state.json")
-_lock = Lock()
 
 
 def now_iso() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _default_state() -> dict:
+    return {"jobs": {}, "chunks": []}
+
+
 def _ensure_file() -> None:
     os.makedirs(DATA_DIR, exist_ok=True)
-    if not os.path.exists(STATE_FILE):
-        initial = {"jobs": {}, "chunks": []}
+    if not os.path.exists(STATE_FILE) or os.path.getsize(STATE_FILE) == 0:
         with open(STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump(initial, f, indent=2)
+            json.dump(_default_state(), f, indent=2)
 
 
 def load_state() -> dict:
-    with _lock:
-        _ensure_file()
-        with open(STATE_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
+    os.makedirs(DATA_DIR, exist_ok=True)
+    _ensure_file()
+    with open(STATE_FILE, "r", encoding="utf-8") as f:
+        fcntl.flock(f.fileno(), fcntl.LOCK_SH)
+        try:
+            raw = f.read().strip()
+            if not raw:
+                return _default_state()
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            return _default_state()
+        finally:
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
 
 
 def save_state(state: dict) -> None:
-    with _lock:
-        _ensure_file()
-        with open(STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump(state, f, indent=2)
+    os.makedirs(DATA_DIR, exist_ok=True)
+    lock_path = f"{STATE_FILE}.lock"
+    with open(lock_path, "w", encoding="utf-8") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        try:
+            fd, tmp_path = tempfile.mkstemp(dir=DATA_DIR, prefix=".state_", suffix=".tmp")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as tmp_f:
+                    json.dump(state, tmp_f, indent=2)
+                    tmp_f.flush()
+                    os.fsync(tmp_f.fileno())
+                os.replace(tmp_path, STATE_FILE)
+            except Exception:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+                raise
+        finally:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
 
 def upsert_job(job_id: str, patch: dict) -> dict:

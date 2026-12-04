@@ -26,6 +26,29 @@ const badgeStyle = (status: JobSummary["status"]): React.CSSProperties => {
     };
 };
 
+const getPipelineProgress = (job: JobSummary): { percent: number; color: string } => {
+    if (job.status === "COMPLETED") {
+        return { percent: 100, color: "#16a34a" };
+    }
+
+    const stage = job.stage || "";
+    let stepPercent = job.status === "QUEUED" ? 5 : 15;
+
+    if (stage.startsWith("1/5")) stepPercent = 20;
+    else if (stage.startsWith("2/5")) stepPercent = 40;
+    else if (stage.startsWith("3/5")) stepPercent = 60;
+    else if (stage.startsWith("4/5")) stepPercent = 80;
+    else if (stage.startsWith("5/5")) stepPercent = 95;
+
+    if (job.status === "FAILED") {
+        return { percent: stepPercent, color: "#dc2626" };
+    }
+    if (job.status === "QUEUED") {
+        return { percent: stepPercent, color: "#eab308" };
+    }
+    return { percent: stepPercent, color: "#2563eb" };
+};
+
 export const JobMonitor: React.FC<Props> = ({
                                                 jobs,
                                                 selectedJobId,
@@ -54,7 +77,7 @@ export const JobMonitor: React.FC<Props> = ({
                         <th style={styles.th}>Job / Task</th>
                         <th style={styles.th}>Flow & Domain</th>
                         <th style={styles.th}>Status</th>
-                        <th style={styles.th}>Pipeline Stage</th>
+                        <th style={{ ...styles.th, minWidth: 220 }}>Pipeline Progress</th>
                         <th style={styles.th}>Reconciliation</th>
                         <th style={styles.th}>DQ Score</th>
                         <th style={styles.th}>Chunks</th>
@@ -70,6 +93,7 @@ export const JobMonitor: React.FC<Props> = ({
                     ) : (
                         jobs.map((job) => {
                             const active = selectedJobId === job.job_id;
+                            const progress = getPipelineProgress(job);
                             return (
                                 <tr
                                     key={job.job_id}
@@ -95,9 +119,23 @@ export const JobMonitor: React.FC<Props> = ({
                                         <span style={badgeStyle(job.status)}>{job.status}</span>
                                     </td>
                                     <td style={styles.td}>
-                                        <div>{job.stage}</div>
+                                        <div style={styles.progressHeader}>
+                                            <span style={styles.stageText}>{job.stage}</span>
+                                            <span style={{ ...styles.percentText, color: progress.color }}>
+                                                {progress.percent}%
+                                            </span>
+                                        </div>
+                                        <div style={styles.progressTrack}>
+                                            <div
+                                                style={{
+                                                    ...styles.progressFill,
+                                                    width: `${progress.percent}%`,
+                                                    background: progress.color,
+                                                }}
+                                            />
+                                        </div>
                                         {job.error_message && (
-                                            <div style={{ color: "#b91c1c", fontSize: 12 }}>
+                                            <div style={{ color: "#b91c1c", fontSize: 12, marginTop: 4 }}>
                                                 {job.error_message}
                                             </div>
                                         )}
@@ -155,6 +193,27 @@ const styles: Record<string, React.CSSProperties> = {
     },
     tr: { cursor: "pointer", borderBottom: "1px solid #f1f5f9" },
     td: { padding: "10px 8px", verticalAlign: "top", color: "#0f172a" },
+    progressHeader: {
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "baseline",
+        gap: 8,
+        marginBottom: 5,
+    },
+    stageText: { fontSize: 12, color: "#1e293b", lineHeight: 1.35 },
+    percentText: { fontSize: 12, fontWeight: 700, flexShrink: 0 },
+    progressTrack: {
+        width: "100%",
+        height: 8,
+        background: "#e2e8f0",
+        borderRadius: 999,
+        overflow: "hidden",
+    },
+    progressFill: {
+        height: "100%",
+        borderRadius: 999,
+        transition: "width 0.3s ease, background-color 0.2s ease",
+    },
     monoSmall: {
         fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
         fontSize: 11,

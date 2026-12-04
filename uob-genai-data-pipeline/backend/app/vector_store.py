@@ -21,7 +21,37 @@ _ollama_client = ollama.Client(host=OLLAMA_BASE_URL)
 
 
 def get_collection():
+    """Mengambil atau membuat koleksi utama ChromaDB."""
     return _chroma_client.get_or_create_collection(name=COLLECTION_NAME)
+
+
+def _get_existing_collection_dim(collection: Any) -> Optional[int]:
+    """Mendeteksi dimensi vektor koleksi yang sudah terisi jika tersedia."""
+    if collection.count() == 0:
+        return None
+    sample = collection.peek(limit=1)
+    embeddings = sample.get("embeddings") if isinstance(sample, dict) else getattr(sample, "embeddings", None)
+    if embeddings is not None and len(embeddings) > 0 and len(embeddings[0]) > 0:
+        return len(embeddings[0])
+    return None
+
+
+def _ensure_collection_for_dim(target_dim: int):
+    """Memastikan koleksi cocok dengan target_dim; recreate jika dimensi berbeda."""
+    collection = get_collection()
+    existing_dim = _get_existing_collection_dim(collection)
+
+    if existing_dim is not None and existing_dim != target_dim:
+        logger.warning(
+            "Dimensi koleksi '%s' (%d) tidak cocok dengan embedding (%d). Recreate koleksi.",
+            COLLECTION_NAME,
+            existing_dim,
+            target_dim,
+        )
+        _chroma_client.delete_collection(name=COLLECTION_NAME)
+        collection = _chroma_client.create_collection(name=COLLECTION_NAME)
+
+    return collection
 
 
 def _extract_embeddings(resp: Any) -> List[List[float]]:
@@ -35,7 +65,7 @@ def _extract_embeddings(resp: Any) -> List[List[float]]:
 
 
 def _fallback_embedding(text: str, dim: int = NOMIC_EMBED_DIM) -> List[float]:
-    """Fallback vektor deterministik (768-d) jika Ollama belum tersedia."""
+    """Fallback vektor deterministik (default 768-d) jika Ollama belum tersedia."""
     vec = [0.0] * dim
     tokens = text.lower().split() or ["empty"]
     for idx, tok in enumerate(tokens):
@@ -48,7 +78,7 @@ def _fallback_embedding(text: str, dim: int = NOMIC_EMBED_DIM) -> List[float]:
 
 
 def embed_texts(texts: List[str]) -> tuple[List[List[float]], str]:
-    """Menghasilkan vector embedding via Ollama nomic-embed-text dengan fallback deterministik."""
+    """Menghasilkan vector embedding via Ollama dengan fallback deterministik berdimensi NOMIC_EMBED_DIM."""
     if not texts:
         return [], "none"
     try:
@@ -64,18 +94,24 @@ def embed_texts(texts: List[str]) -> tuple[List[List[float]], str]:
 
 
 def upsert_chunks_to_vectordb(job_id: str, chunks: List[Dict[str, Any]]) -> dict:
-    """Menghapus chunk lama milik job_id lalu menyimpan embedding baru ke ChromaDB."""
-    collection = get_collection()
-
-    existing = collection.get(where={"job_id": job_id})
-    if existing and existing.get("ids"):
-        collection.delete(ids=existing["ids"])
-
+    """Menyelaraskan dimensi koleksi, menghapus chunk lama milik job_id, lalu menyimpan embedding baru."""
     if not chunks:
+        collection = get_collection()
+        existing = collection.get(where={"job_id": job_id})
+        if existing and existing.get("ids"):
+            collection.delete(ids=existing["ids"])
         return {"indexed_count": 0, "embedding_provider": "none", "vector_dim": 0}
 
     texts = [c["text"] for c in chunks]
     embeddings, provider = embed_texts(texts)
+    vector_dim = len(embeddings[0]) if embeddings else 0
+
+    # Sesuaikan koleksi sebelum menghapus/menulis data agar tidak gagal karena mismatch dimensi
+    collection = _ensure_collection_for_dim(vector_dim)
+
+    existing = collection.get(where={"job_id": job_id})
+    if existing and existing.get("ids"):
+        collection.delete(ids=existing["ids"])
 
     ids = [c["chunk_id"] for c in chunks]
     metadatas = [
@@ -104,7 +140,7 @@ def upsert_chunks_to_vectordb(job_id: str, chunks: List[Dict[str, Any]]) -> dict
     return {
         "indexed_count": len(ids),
         "embedding_provider": provider,
-        "vector_dim": len(embeddings[0]) if embeddings else 0,
+        "vector_dim": vector_dim,
     }
 
 
@@ -120,6 +156,15 @@ def search_vectors(
         return []
 
     query_vecs, _ = embed_texts([query])
+    existing_dim = _get_existing_collection_dim(collection)
+    if existing_dim is not None and query_vecs and len(query_vecs[0]) != existing_dim:
+        logger.warning(
+            "Dimensi query embedding (%d) tidak cocok dengan koleksi (%d).",
+            len(query_vecs[0]),
+            existing_dim,
+        )
+        return []
+
     where_clauses = []
     if domain and domain != "ALL":
         where_clauses.append({"domain": domain})

@@ -73,7 +73,23 @@ def trigger_ingestion(req: IngestRequest):
     }
     upsert_job(job_id, job_record)
 
-    async_result = ingest_and_prepare_rag.delay(job_id, req.model_dump())
+    # Tangkap kegagalan koneksi/publish ke broker agar job tidak nyangkut di QUEUED
+    try:
+        async_result = ingest_and_prepare_rag.delay(job_id, req.model_dump())
+    except Exception as exc:
+        upsert_job(
+            job_id,
+            {
+                "status": "FAILED",
+                "stage": "FAILED dispatching to Celery Broker",
+                "error_message": f"Broker dispatch error: {exc}",
+            },
+        )
+        raise HTTPException(
+            status_code=503,
+            detail=f"Failed to queue ingestion job ({job_id}): {exc}",
+        ) from exc
+
     upsert_job(job_id, {"celery_task_id": async_result.id})
 
     return {
