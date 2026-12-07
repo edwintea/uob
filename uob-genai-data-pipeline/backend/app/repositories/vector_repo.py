@@ -7,22 +7,33 @@ from typing import Any, Dict, List, Optional
 import chromadb
 import ollama
 
+from app.config import settings
+
 logger = logging.getLogger(__name__)
 
-CHROMA_PERSIST_DIR = os.getenv("CHROMA_PERSIST_DIR", "/app/data/chroma")
-OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434")
-EMBED_MODEL = os.getenv("EMBED_MODEL", "nomic-embed-text")
-COLLECTION_NAME = os.getenv("CHROMA_COLLECTION", "genai_rag_chunks")
-NOMIC_EMBED_DIM = int(os.getenv("EMBED_DIM", "768"))
+_chroma_client: Optional[chromadb.PersistentClient] = None
+_ollama_client: Optional[ollama.Client] = None
 
-os.makedirs(CHROMA_PERSIST_DIR, exist_ok=True)
-_chroma_client = chromadb.PersistentClient(path=CHROMA_PERSIST_DIR)
-_ollama_client = ollama.Client(host=OLLAMA_BASE_URL)
+
+def get_chroma_client() -> chromadb.PersistentClient:
+    global _chroma_client
+    if _chroma_client is None:
+        os.makedirs(settings.chroma_persist_dir, exist_ok=True)
+        _chroma_client = chromadb.PersistentClient(path=settings.chroma_persist_dir)
+    return _chroma_client
+
+
+def get_ollama_client() -> ollama.Client:
+    global _ollama_client
+    if _ollama_client is None:
+        _ollama_client = ollama.Client(host=settings.ollama_base_url)
+    return _ollama_client
 
 
 def get_collection():
     """Mengambil atau membuat koleksi utama ChromaDB."""
-    return _chroma_client.get_or_create_collection(name=COLLECTION_NAME)
+    client = get_chroma_client()
+    return client.get_or_create_collection(name=settings.chroma_collection)
 
 
 def _get_existing_collection_dim(collection: Any) -> Optional[int]:
@@ -30,7 +41,11 @@ def _get_existing_collection_dim(collection: Any) -> Optional[int]:
     if collection.count() == 0:
         return None
     sample = collection.peek(limit=1)
-    embeddings = sample.get("embeddings") if isinstance(sample, dict) else getattr(sample, "embeddings", None)
+    embeddings = (
+        sample.get("embeddings")
+        if isinstance(sample, dict)
+        else getattr(sample, "embeddings", None)
+    )
     if embeddings is not None and len(embeddings) > 0 and len(embeddings[0]) > 0:
         return len(embeddings[0])
     return None
@@ -38,18 +53,19 @@ def _get_existing_collection_dim(collection: Any) -> Optional[int]:
 
 def _ensure_collection_for_dim(target_dim: int):
     """Memastikan koleksi cocok dengan target_dim; recreate jika dimensi berbeda."""
+    client = get_chroma_client()
     collection = get_collection()
     existing_dim = _get_existing_collection_dim(collection)
 
     if existing_dim is not None and existing_dim != target_dim:
         logger.warning(
             "Dimensi koleksi '%s' (%d) tidak cocok dengan embedding (%d). Recreate koleksi.",
-            COLLECTION_NAME,
+            settings.chroma_collection,
             existing_dim,
             target_dim,
         )
-        _chroma_client.delete_collection(name=COLLECTION_NAME)
-        collection = _chroma_client.create_collection(name=COLLECTION_NAME)
+        client.delete_collection(name=settings.chroma_collection)
+        collection = client.create_collection(name=settings.chroma_collection)
 
     return collection
 
@@ -64,7 +80,7 @@ def _extract_embeddings(resp: Any) -> List[List[float]]:
     return list(emb) if emb else []
 
 
-def _fallback_embedding(text: str, dim: int = NOMIC_EMBED_DIM) -> List[float]:
+def _fallback_embedding(text: str, dim: int = settings.embed_dim) -> List[float]:
     """Fallback vektor deterministik (default 768-d) jika Ollama belum tersedia."""
     vec = [0.0] * dim
     tokens = text.lower().split() or ["empty"]
@@ -78,19 +94,25 @@ def _fallback_embedding(text: str, dim: int = NOMIC_EMBED_DIM) -> List[float]:
 
 
 def embed_texts(texts: List[str]) -> tuple[List[List[float]], str]:
-    """Menghasilkan vector embedding via Ollama dengan fallback deterministik berdimensi NOMIC_EMBED_DIM."""
+    """Menghasilkan vector embedding via Ollama dengan fallback deterministik berdimensi embed_dim."""
     if not texts:
         return [], "none"
     try:
-        resp = _ollama_client.embed(model=EMBED_MODEL, input=texts)
+        client = get_ollama_client()
+        resp = client.embed(model=settings.embed_model, input=texts)
         embeddings = _extract_embeddings(resp)
         if len(embeddings) == len(texts) and len(embeddings[0]) > 0:
-            return embeddings, f"ollama:{EMBED_MODEL}"
+            return embeddings, f"ollama:{settings.embed_model}"
         logger.warning("Respons embedding Ollama tidak sesuai jumlah/dimensi input.")
     except Exception as exc:
-        logger.warning("Gagal memanggil Ollama (%s) di %s: %s", EMBED_MODEL, OLLAMA_BASE_URL, exc)
+        logger.warning(
+            "Gagal memanggil Ollama (%s) di %s: %s",
+            settings.embed_model,
+            settings.ollama_base_url,
+            exc,
+        )
 
-    return [_fallback_embedding(t, dim=NOMIC_EMBED_DIM) for t in texts], "local-hash-fallback"
+    return [_fallback_embedding(t, dim=settings.embed_dim) for t in texts], "local-hash-fallback"
 
 
 def upsert_chunks_to_vectordb(job_id: str, chunks: List[Dict[str, Any]]) -> dict:
@@ -106,7 +128,6 @@ def upsert_chunks_to_vectordb(job_id: str, chunks: List[Dict[str, Any]]) -> dict
     embeddings, provider = embed_texts(texts)
     vector_dim = len(embeddings[0]) if embeddings else 0
 
-    # Sesuaikan koleksi sebelum menghapus/menulis data agar tidak gagal karena mismatch dimensi
     collection = _ensure_collection_for_dim(vector_dim)
 
     existing = collection.get(where={"job_id": job_id})

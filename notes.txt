@@ -181,6 +181,39 @@ def chunk_words(text: str, chunk_size: int = 350, overlap: int = 50) -> List[str
     return chunks
 
 
+================================================================
+rebuild and deploy into k3s:
+===================================================
+- Periksa workload dan pod aktif di namespace uob
+	export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+	kubectl get deploy,sts,pods -n uob
+
+- Hentikan pod aktif dengan scale ke 0 (atau delete deployment)
+	kubectl scale deployment --all --replicas=0 -n uob
+	kubectl get pods -n uob -w
+- Build ulang Docker image backend (dan frontend jika diubah)
+	docker build -t genai-backend:k3s ./backend
+	docker build -t genai-frontend:k3s ./frontend
+- Hapus image lama di K3s containerd dan import image baru
+	sudo k3s ctr images rm docker.io/library/genai-backend:k3s 2>/dev/null || true
+	docker save genai-backend:k3s | sudo k3s ctr images import -
+
+	sudo k3s ctr images rm docker.io/library/genai-frontend:k3s 2>/dev/null || true
+	docker save genai-frontend:k3s | sudo k3s ctr images import -
+
+- Nyalakan kembali workload di namespace uob (redeploy)
+	Jika sebelumnya dihentikan dengan kubectl scale --replicas=0, kembalikan jumlah replika (misalnya ke 1):
+	kubectl scale deployment --all --replicas=1 -n uob
+	
+	Jika sebelumnya dihapus atau ada perubahan manifest/env/command worker (celery -A app.workers.celery_app:celery_app worker --loglevel=info), terapkan manifest K3s lalu rollout restart:
+	kubectl apply -f workbench.yml -n uob
+	kubectl rollout restart deployment -n uob
+
+- Verifikasi status pod, log API & Celery worker, serta health endpoint
+	kubectl get pods -n uob
+	kubectl logs -n uob -l app=genai-backend --tail=20
+	kubectl logs -n uob -l app=genai-celery-worker --tail=20
+
 
 
 	

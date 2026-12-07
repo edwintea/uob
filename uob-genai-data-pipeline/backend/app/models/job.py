@@ -1,8 +1,9 @@
-from typing import Any, Dict, List, Literal, Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 SourceType = Literal["API_FEED", "SFTP_BATCH_FILE", "POLICY_DOC"]
 DomainTag = Literal["OPERATIONS_SOP", "PRODUCT_GUIDE", "INCIDENT_RUNBOOK", "TRADE_COMPLIANCE"]
+JobStatus = Literal["QUEUED", "RUNNING", "COMPLETED", "FAILED"]
 
 
 class IngestRequest(BaseModel):
@@ -20,7 +21,7 @@ class IngestRequest(BaseModel):
 class IngestResponse(BaseModel):
     job_id: str
     celery_task_id: Optional[str] = None
-    status: Literal["QUEUED", "RUNNING", "COMPLETED", "FAILED"]
+    status: JobStatus
     stage: str
     message: str
 
@@ -33,7 +34,7 @@ class JobSummary(BaseModel):
     source_type: SourceType
     domain: DomainTag
     document_title: str
-    status: Literal["QUEUED", "RUNNING", "COMPLETED", "FAILED"]
+    status: JobStatus
     stage: str
     records_expected: int
     records_processed: int
@@ -42,31 +43,3 @@ class JobSummary(BaseModel):
     error_message: Optional[str] = None
     created_at: str
     updated_at: str
-
-
-class RagChunk(BaseModel):
-    chunk_id: str
-    job_id: str
-    document_title: str
-    domain: DomainTag
-    source_system: str
-    chunk_index: int
-    text: str
-    metadata: Dict[str, Any]
-
-
-class PipelineOverview(BaseModel):
-    total_jobs: int
-    completed_jobs: int
-    running_or_queued_jobs: int
-    failed_jobs: int
-    total_rag_chunks: int
-    avg_dq_score: float
-    jobs: List[JobSummary]
-
-
-class VectorSearchResult(BaseModel):
-    chunk_id: str
-    text: str
-    distance: float
-    metadata: Dict[str, Any]
