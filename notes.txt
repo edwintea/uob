@@ -181,6 +181,11 @@ def chunk_words(text: str, chunk_size: int = 350, overlap: int = 50) -> List[str
     return chunks
 
 
+kubectl get deploy -n uob
+kubectl get deploy -n uob celery-worker -o yaml | grep -A 8 -E "command:|args:"
+
+
+
 ================================================================
 rebuild and deploy into k3s:
 ===================================================
@@ -216,4 +221,13 @@ rebuild and deploy into k3s:
 
 
 
+======================
+Perintah Terapkan & Verifikasi Setelah Disimpan
+==================================
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+kubectl apply -f workbench.yaml
+kubectl rollout status deployment/backend -n uob
+kubectl rollout status deployment/celery-worker -n uob
+kubectl rollout status deployment/frontend -n uob
+kubectl get pods -n uob
 	

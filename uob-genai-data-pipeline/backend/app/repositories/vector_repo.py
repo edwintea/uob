@@ -2,9 +2,14 @@ import hashlib
 import logging
 import math
 import os
+import time
 from typing import Any, Dict, List, Optional
 
+os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")
+os.environ.setdefault("POSTHOG_DISABLED", "1")
+
 import chromadb
+from chromadb.config import Settings
 import ollama
 
 from app.config import settings
@@ -15,25 +20,80 @@ _chroma_client: Optional[chromadb.PersistentClient] = None
 _ollama_client: Optional[ollama.Client] = None
 
 
+def _noop(*args: Any, **kwargs: Any) -> None:
+    return None
+
+
+def _patch_chroma_telemetry(client: Any = None) -> None:
+    """Mematikan telemetry capture ChromaDB/PostHog sebelum dan sesudah inisialisasi client."""
+    for mod_path in (
+        "chromadb.telemetry.posthog",
+        "chromadb.telemetry.product.posthog",
+    ):
+        try:
+            mod = __import__(mod_path, fromlist=["Posthog"])
+            if hasattr(mod, "Posthog"):
+                mod.Posthog.capture = _noop
+        except Exception:
+            pass
+
+    try:
+        import posthog
+
+        posthog.disabled = True
+        posthog.capture = _noop
+        if hasattr(posthog, "Posthog"):
+            posthog.Posthog.capture = _noop
+    except Exception:
+        pass
+
+    if client is not None:
+        for attr in ("_telemetry_client", "telemetry_client"):
+            tel = getattr(client, attr, None)
+            if tel is not None:
+                for method_name in ("capture", "_send", "flush"):
+                    if hasattr(tel, method_name):
+                        try:
+                            setattr(tel, method_name, _noop)
+                        except Exception:
+                            pass
+
+
+_patch_chroma_telemetry()
+
+
 def get_chroma_client() -> chromadb.PersistentClient:
     global _chroma_client
     if _chroma_client is None:
+        _patch_chroma_telemetry()
         os.makedirs(settings.chroma_persist_dir, exist_ok=True)
-        _chroma_client = chromadb.PersistentClient(path=settings.chroma_persist_dir)
+        chroma_settings = Settings(anonymized_telemetry=False)
+        _chroma_client = chromadb.PersistentClient(
+            path=settings.chroma_persist_dir,
+            settings=chroma_settings,
+        )
+        _patch_chroma_telemetry(_chroma_client)
     return _chroma_client
 
 
 def get_ollama_client() -> ollama.Client:
     global _ollama_client
     if _ollama_client is None:
-        _ollama_client = ollama.Client(host=settings.ollama_base_url)
+        timeout = float(os.getenv("OLLAMA_TIMEOUT", "30.0"))
+        _ollama_client = ollama.Client(
+            host=settings.ollama_base_url,
+            timeout=timeout,
+        )
     return _ollama_client
 
 
 def get_collection():
     """Mengambil atau membuat koleksi utama ChromaDB."""
     client = get_chroma_client()
-    return client.get_or_create_collection(name=settings.chroma_collection)
+    _patch_chroma_telemetry(client)
+    col = client.get_or_create_collection(name=settings.chroma_collection)
+    _patch_chroma_telemetry(client)
+    return col
 
 
 def _get_existing_collection_dim(collection: Any) -> Optional[int]:
@@ -66,6 +126,7 @@ def _ensure_collection_for_dim(target_dim: int):
         )
         client.delete_collection(name=settings.chroma_collection)
         collection = client.create_collection(name=settings.chroma_collection)
+        _patch_chroma_telemetry(client)
 
     return collection
 
@@ -78,6 +139,28 @@ def _extract_embeddings(resp: Any) -> List[List[float]]:
     else:
         emb = getattr(resp, "embeddings", None)
     return list(emb) if emb else []
+
+
+def _call_ollama_embed(client: ollama.Client, texts: List[str]) -> List[List[float]]:
+    """Memanggil endpoint /api/embed (dengan fallback ke /api/embeddings jika 404)."""
+    try:
+        resp = client.embed(model=settings.embed_model, input=texts)
+        embeddings = _extract_embeddings(resp)
+        if len(embeddings) == len(texts) and len(embeddings[0]) > 0:
+            return embeddings
+    except Exception as exc:
+        if "404" not in str(exc):
+            raise
+        legacy_vectors: List[List[float]] = []
+        for item in texts:
+            r = client.embeddings(model=settings.embed_model, prompt=item)
+            vec = r.get("embedding") if isinstance(r, dict) else getattr(r, "embedding", None)
+            if not vec:
+                raise ValueError("Respons legacy /api/embeddings kosong.")
+            legacy_vectors.append(list(vec))
+        return legacy_vectors
+
+    raise ValueError("Respons embedding Ollama tidak sesuai jumlah/dimensi input.")
 
 
 def _fallback_embedding(text: str, dim: int = settings.embed_dim) -> List[float]:
@@ -94,24 +177,30 @@ def _fallback_embedding(text: str, dim: int = settings.embed_dim) -> List[float]
 
 
 def embed_texts(texts: List[str]) -> tuple[List[List[float]], str]:
-    """Menghasilkan vector embedding via Ollama dengan fallback deterministik berdimensi embed_dim."""
+    """Menghasilkan vector embedding via Ollama dengan retry ringan & fallback deterministik."""
     if not texts:
         return [], "none"
-    try:
-        client = get_ollama_client()
-        resp = client.embed(model=settings.embed_model, input=texts)
-        embeddings = _extract_embeddings(resp)
-        if len(embeddings) == len(texts) and len(embeddings[0]) > 0:
-            return embeddings, f"ollama:{settings.embed_model}"
-        logger.warning("Respons embedding Ollama tidak sesuai jumlah/dimensi input.")
-    except Exception as exc:
-        logger.warning(
-            "Gagal memanggil Ollama (%s) di %s: %s",
-            settings.embed_model,
-            settings.ollama_base_url,
-            exc,
-        )
 
+    max_retries = int(os.getenv("OLLAMA_MAX_RETRIES", "2"))
+    last_exc: Optional[Exception] = None
+
+    for attempt in range(1, max_retries + 1):
+        try:
+            client = get_ollama_client()
+            embeddings = _call_ollama_embed(client, texts)
+            return embeddings, f"ollama:{settings.embed_model}"
+        except Exception as exc:
+            last_exc = exc
+            if attempt < max_retries:
+                time.sleep(0.4 * attempt)
+
+    logger.warning(
+        "Gagal memanggil Ollama (%s) di %s setelah %d percobaan: %s",
+        settings.embed_model,
+        settings.ollama_base_url,
+        max_retries,
+        last_exc,
+    )
     return [_fallback_embedding(t, dim=settings.embed_dim) for t in texts], "local-hash-fallback"
 
 
@@ -173,7 +262,8 @@ def search_vectors(
 ) -> List[Dict[str, Any]]:
     """Mencari chunk paling relevan di ChromaDB berdasarkan kemiripan vektor + filter metadata."""
     collection = get_collection()
-    if collection.count() == 0:
+    total_count = collection.count()
+    if total_count == 0:
         return []
 
     query_vecs, _ = embed_texts([query])
@@ -198,9 +288,10 @@ def search_vectors(
     elif len(where_clauses) > 1:
         where_filter = {"$and": where_clauses}
 
+    n_results = max(1, min(top_k, total_count))
     res = collection.query(
         query_embeddings=query_vecs,
-        n_results=top_k,
+        n_results=n_results,
         where=where_filter,
     )
 

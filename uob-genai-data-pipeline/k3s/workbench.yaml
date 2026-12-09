@@ -81,6 +81,8 @@ spec:
               value: "redis://redis:6379/0"
             - name: CELERY_RESULT_BACKEND
               value: "redis://redis:6379/1"
+            - name: PIPELINE_DATA_DIR
+              value: "/app/data"
             - name: CHROMA_PERSIST_DIR
               value: "/app/data/chroma"
             - name: OLLAMA_BASE_URL
@@ -138,7 +140,7 @@ spec:
           command:
             - "celery"
             - "-A"
-            - "app.celery_app:celery_app"
+            - "app.workers.celery_app:celery_app"
             - "worker"
             - "--loglevel=info"
             - "--concurrency=1"
@@ -147,6 +149,8 @@ spec:
               value: "redis://redis:6379/0"
             - name: CELERY_RESULT_BACKEND
               value: "redis://redis:6379/1"
+            - name: PIPELINE_DATA_DIR
+              value: "/app/data"
             - name: CHROMA_PERSIST_DIR
               value: "/app/data/chroma"
             - name: OLLAMA_BASE_URL

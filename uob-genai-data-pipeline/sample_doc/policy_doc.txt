@@ -1,0 +1,1 @@
+Prosedur triage insiden pipeline GenAI: pertama periksa status pod backend, celery-worker, redis, dan frontend di namespace uob menggunakan kubectl get pods -n uob. Jika task ingestion tertahan atau gagal embedding, periksa koneksi ke layanan Ollama di port 11434, cek log worker dengan kubectl logs, lalu lakukan rollout restart deployment bila diperlukan.

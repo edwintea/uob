@@ -1,0 +1,1 @@
+{"incident_id":"INC-2026-1208-041","severity":"P2","service":"celery-broker-redis","status":"RESOLVED","summary":"Lonjakan latensi antrean Redis saat batch ingest","action_taken":"Verifikasi status antrean dan pastikan worker memproses job hingga COMPLETED"}
