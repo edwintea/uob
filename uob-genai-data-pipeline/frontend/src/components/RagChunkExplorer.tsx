@@ -1,5 +1,7 @@
-import React from "react";
+import React, { useMemo, useState } from "react";
 import { DomainTag, RagChunk } from "../types";
+
+type RecordKindFilter = "ALL" | "RAG_DOC" | "NHP_PRODUCT";
 
 interface Props {
     chunks: RagChunk[];
@@ -12,6 +14,20 @@ export const RagChunkExplorer: React.FC<Props> = ({
                                                       domainFilter,
                                                       onDomainChange,
                                                   }) => {
+    const [recordKindFilter, setRecordKindFilter] = useState<RecordKindFilter>("ALL");
+
+    const filteredChunks = useMemo(() => {
+        if (recordKindFilter === "ALL") return chunks;
+        return chunks.filter((c) => {
+            const meta = (c.metadata || {}) as Record<string, unknown>;
+            const kind =
+                (typeof meta.record_kind === "string" && meta.record_kind) ||
+                ((c as unknown as Record<string, unknown>).record_kind as string) ||
+                "RAG_DOC";
+            return kind === recordKindFilter;
+        });
+    }, [chunks, recordKindFilter]);
+
     return (
         <div style={styles.card}>
             <div style={styles.topRow}>
@@ -21,40 +37,67 @@ export const RagChunkExplorer: React.FC<Props> = ({
                         Inspect normalized text chunks and metadata prepared for downstream retrieval/RAG workflows.
                     </p>
                 </div>
-                <select
-                    style={styles.select}
-                    value={domainFilter}
-                    onChange={(e) => onDomainChange(e.target.value as DomainTag | "ALL")}
-                >
-                    <option value="ALL">All Domains</option>
-                    <option value="INCIDENT_RUNBOOK">INCIDENT_RUNBOOK</option>
-                    <option value="OPERATIONS_SOP">OPERATIONS_SOP</option>
-                    <option value="PRODUCT_GUIDE">PRODUCT_GUIDE</option>
-                    <option value="TRADE_COMPLIANCE">TRADE_COMPLIANCE</option>
-                </select>
+                <div style={styles.filtersRow}>
+                    <select
+                        style={styles.select}
+                        value={recordKindFilter}
+                        onChange={(e) => setRecordKindFilter(e.target.value as RecordKindFilter)}
+                        aria-label="Filter by record kind"
+                    >
+                        <option value="ALL">All Record Kinds</option>
+                        <option value="RAG_DOC">RAG_DOC</option>
+                        <option value="NHP_PRODUCT">NHP_PRODUCT</option>
+                    </select>
+
+                    <select
+                        style={styles.select}
+                        value={domainFilter}
+                        onChange={(e) => onDomainChange(e.target.value as DomainTag | "ALL")}
+                        aria-label="Filter by domain"
+                    >
+                        <option value="ALL">All Domains</option>
+                        <option value="INCIDENT_RUNBOOK">INCIDENT_RUNBOOK</option>
+                        <option value="OPERATIONS_SOP">OPERATIONS_SOP</option>
+                        <option value="PRODUCT_GUIDE">PRODUCT_GUIDE</option>
+                        <option value="TRADE_COMPLIANCE">TRADE_COMPLIANCE</option>
+                    </select>
+                </div>
             </div>
 
-            {chunks.length === 0 ? (
+            {filteredChunks.length === 0 ? (
                 <div style={styles.empty}>No RAG chunks available for the current filter.</div>
             ) : (
                 <div style={styles.list}>
-                    {chunks.map((c) => (
-                        <div key={c.chunk_id} style={styles.chunkCard}>
-                            <div style={styles.metaHeader}>
-                                <strong>
-                                    {c.chunk_id} • {c.document_title} (#{c.chunk_index})
-                                </strong>
-                                <span style={styles.tag}>
-                  {c.domain} • {c.metadata.word_count} words • DQ {c.metadata.dq_score}%
-                </span>
+                    {filteredChunks.map((c) => {
+                        const meta = (c.metadata || {}) as Record<string, unknown>;
+                        const recordKind =
+                            (typeof meta.record_kind === "string" && meta.record_kind) || null;
+                        const sku = typeof meta.sku === "string" ? meta.sku : null;
+
+                        return (
+                            <div key={c.chunk_id} style={styles.chunkCard}>
+                                <div style={styles.metaHeader}>
+                                    <strong>
+                                        {c.chunk_id} • {c.document_title} (#{c.chunk_index})
+                                        {sku ? ` • SKU: ${sku}` : ""}
+                                    </strong>
+                                    <div style={styles.badges}>
+                                        {recordKind && (
+                                            <span style={styles.kindBadge}>{recordKind}</span>
+                                        )}
+                                        <span style={styles.tag}>
+                                            {c.domain} • {c.metadata.word_count} words • DQ {c.metadata.dq_score}%
+                                        </span>
+                                    </div>
+                                </div>
+                                <p style={styles.chunkText}>{c.text}</p>
+                                <div style={styles.metaFooter}>
+                                    Source: {c.source_system} | Target: {c.metadata.target_system} | Channel:{" "}
+                                    {c.metadata.source_type}
+                                </div>
                             </div>
-                            <p style={styles.chunkText}>{c.text}</p>
-                            <div style={styles.metaFooter}>
-                                Source: {c.source_system} | Target: {c.metadata.target_system} | Channel:{" "}
-                                {c.metadata.source_type}
-                            </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
         </div>
@@ -76,6 +119,11 @@ const styles: Record<string, React.CSSProperties> = {
         justifyContent: "space-between",
         alignItems: "center",
         gap: 12,
+        flexWrap: "wrap",
+    },
+    filtersRow: {
+        display: "flex",
+        gap: 8,
         flexWrap: "wrap",
     },
     title: { margin: 0, fontSize: 18, color: "#0f172a" },
@@ -102,6 +150,20 @@ const styles: Record<string, React.CSSProperties> = {
         flexWrap: "wrap",
         fontSize: 13,
         color: "#0f172a",
+    },
+    badges: {
+        display: "flex",
+        gap: 6,
+        alignItems: "center",
+        flexWrap: "wrap",
+    },
+    kindBadge: {
+        background: "#dcfce7",
+        color: "#166534",
+        padding: "2px 8px",
+        borderRadius: 6,
+        fontSize: 12,
+        fontWeight: 700,
     },
     tag: {
         background: "#e0e7ff",

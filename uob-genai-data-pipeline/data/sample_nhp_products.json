@@ -1,0 +1,1902 @@
+[
+  {
+    "sku": "NHP-CONT-9A-3P-IP20-001",
+    "model_number": "CA7-9A-450V-IP20",
+    "name": "NHP Contactor 9A 450V 3-Phase IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 450V and 9A, 3-phase, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-9A-3P-IP20-001/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 450V, rated current 9A, 3-phase, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "450V",
+      "current_a": 9.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-10A-3P-6KA-IP20-002",
+    "model_number": "MOD6-10A-230V-IP20",
+    "name": "NHP Miniature Circuit Breaker 10A 230V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 230V and 10A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-10A-3P-6KA-IP20-002/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 10A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 10.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-25A-3P-10KA-IP20-003",
+    "model_number": "MOD6-HD-25A-415V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 25A 415V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 415V and 25A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-25A-3P-10KA-IP20-003/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 25A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 25.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-10A-IP40-004",
+    "model_number": "MY4N-10A-230V-IP40",
+    "name": "NHP Control Relay 10A 230V IP40 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 230V and 10A, control duty, IP40 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-10A-IP40-004/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 10A, IP40 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 10.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP40",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP20-005",
+    "model_number": "TEM3-250A-415V-IP20",
+    "name": "NHP Molded Case Circuit Breaker 250A 415V 3-Phase 25kA IP20 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 415V and 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP20-005/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP20",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-CONT-43A-3P-IP65-006",
+    "model_number": "CA7-43A-415V-IP65",
+    "name": "NHP Contactor 43A 415V 3-Phase IP65 Surface mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 415V and 43A, 3-phase, IP65 protection, Surface mount mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-43A-3P-IP65-006/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 43A, 3-phase, IP65 protection, Surface mount mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 43.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP65",
+      "mounting": "Surface mount"
+    }
+  },
+  {
+    "sku": "NHP-MCB-40A-3P-6KA-IP20-007",
+    "model_number": "MOD6-40A-415V-IP20",
+    "name": "NHP Miniature Circuit Breaker 40A 415V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 415V and 40A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-40A-3P-6KA-IP20-007/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 40A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 40.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-16A-3P-10KA-IP20-008",
+    "model_number": "MOD6-HD-16A-230V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 16A 230V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 230V and 16A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-16A-3P-10KA-IP20-008/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 16A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 16.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-5A-IP20-009",
+    "model_number": "MY4N-5A-24VDC-IP20",
+    "name": "NHP Control Relay 5A 24VDC IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 24VDC and 5A, control duty, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-5A-IP20-009/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 24VDC, rated current 5A, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "24VDC",
+      "current_a": 5.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP54-010",
+    "model_number": "TEM3-250A-690V-IP54",
+    "name": "NHP Molded Case Circuit Breaker 250A 690V 3-Phase 25kA IP54 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 690V and 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP54-010/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 690V, rated current 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "690V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP54",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-CONT-23A-3P-IP56-011",
+    "model_number": "CA7-23A-230V-IP56",
+    "name": "NHP Contactor 23A 230V 3-Phase IP56 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 230V and 23A, 3-phase, IP56 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-23A-3P-IP56-011/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 23A, 3-phase, IP56 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 23.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP56",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-MCB-20A-3P-6KA-IP20-012",
+    "model_number": "MOD6-20A-230V-IP20",
+    "name": "NHP Miniature Circuit Breaker 20A 230V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 230V and 20A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-20A-3P-6KA-IP20-012/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 20A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 20.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-50A-3P-10KA-IP20-013",
+    "model_number": "MOD6-HD-50A-415V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 50A 415V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 415V and 50A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-50A-3P-10KA-IP20-013/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 50A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 50.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-10A-IP40-014",
+    "model_number": "MY4N-10A-24V-IP40",
+    "name": "NHP Control Relay 10A 24V IP40 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 24V and 10A, control duty, IP40 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-10A-IP40-014/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 24V, rated current 10A, IP40 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "24V",
+      "current_a": 10.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP40",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP20-015",
+    "model_number": "TEM3-250A-415V-IP20",
+    "name": "NHP Molded Case Circuit Breaker 250A 415V 3-Phase 25kA IP20 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 415V and 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP20-015/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP20",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-CONT-12A-3P-IP20-016",
+    "model_number": "CA7-12A-24VDC-IP20",
+    "name": "NHP Contactor 12A 24VDC 3-Phase IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 24VDC and 12A, 3-phase, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-12A-3P-IP20-016/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 24VDC, rated current 12A, 3-phase, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "24VDC",
+      "current_a": 12.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-6A-3P-6KA-IP20-017",
+    "model_number": "MOD6-6A-415V-IP20",
+    "name": "NHP Miniature Circuit Breaker 6A 415V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 415V and 6A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-6A-3P-6KA-IP20-017/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 6A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 6.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-32A-3P-10KA-IP20-018",
+    "model_number": "MOD6-HD-32A-230V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 32A 230V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 230V and 32A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-32A-3P-10KA-IP20-018/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 32A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 32.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-5A-IP20-019",
+    "model_number": "MY4N-5A-110V-IP20",
+    "name": "NHP Control Relay 5A 110V IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 110V and 5A, control duty, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-5A-IP20-019/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 110V, rated current 5A, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "110V",
+      "current_a": 5.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP54-020",
+    "model_number": "TEM3-250A-690V-IP54",
+    "name": "NHP Molded Case Circuit Breaker 250A 690V 3-Phase 25kA IP54 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 690V and 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP54-020/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 690V, rated current 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "690V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP54",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-CONT-60A-3P-IP65-021",
+    "model_number": "CA7-60A-450V-IP65",
+    "name": "NHP Contactor 60A 450V 3-Phase IP65 Surface mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 450V and 60A, 3-phase, IP65 protection, Surface mount mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-60A-3P-IP65-021/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 450V, rated current 60A, 3-phase, IP65 protection, Surface mount mountable.",
+    "specs": {
+      "voltage": "450V",
+      "current_a": 60.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP65",
+      "mounting": "Surface mount"
+    }
+  },
+  {
+    "sku": "NHP-MCB-32A-3P-6KA-IP20-022",
+    "model_number": "MOD6-32A-230V-IP20",
+    "name": "NHP Miniature Circuit Breaker 32A 230V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 230V and 32A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-32A-3P-6KA-IP20-022/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 32A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 32.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-20A-3P-10KA-IP20-023",
+    "model_number": "MOD6-HD-20A-415V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 20A 415V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 415V and 20A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-20A-3P-10KA-IP20-023/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 20A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 20.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-10A-IP40-024",
+    "model_number": "MY4N-10A-230V-IP40",
+    "name": "NHP Control Relay 10A 230V IP40 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 230V and 10A, control duty, IP40 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-10A-IP40-024/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 10A, IP40 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 10.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP40",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP20-025",
+    "model_number": "TEM3-250A-415V-IP20",
+    "name": "NHP Molded Case Circuit Breaker 250A 415V 3-Phase 25kA IP20 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 415V and 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP20-025/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP20",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-CONT-32A-3P-IP56-026",
+    "model_number": "CA7-32A-415V-IP56",
+    "name": "NHP Contactor 32A 415V 3-Phase IP56 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 415V and 32A, 3-phase, IP56 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-32A-3P-IP56-026/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 32A, 3-phase, IP56 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 32.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP56",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-MCB-16A-3P-6KA-IP20-027",
+    "model_number": "MOD6-16A-415V-IP20",
+    "name": "NHP Miniature Circuit Breaker 16A 415V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 415V and 16A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-16A-3P-6KA-IP20-027/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 16A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 16.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-63A-3P-10KA-IP20-028",
+    "model_number": "MOD6-HD-63A-230V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 63A 230V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 230V and 63A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-63A-3P-10KA-IP20-028/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 63A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 63.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-5A-IP20-029",
+    "model_number": "MY4N-5A-24VDC-IP20",
+    "name": "NHP Control Relay 5A 24VDC IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 24VDC and 5A, control duty, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-5A-IP20-029/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 24VDC, rated current 5A, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "24VDC",
+      "current_a": 5.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP54-030",
+    "model_number": "TEM3-250A-690V-IP54",
+    "name": "NHP Molded Case Circuit Breaker 250A 690V 3-Phase 25kA IP54 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 690V and 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP54-030/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 690V, rated current 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "690V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP54",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-CONT-16A-3P-IP20-031",
+    "model_number": "CA7-16A-230V-IP20",
+    "name": "NHP Contactor 16A 230V 3-Phase IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 230V and 16A, 3-phase, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-16A-3P-IP20-031/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 16A, 3-phase, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 16.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-63A-3P-6KA-IP20-032",
+    "model_number": "MOD6-63A-230V-IP20",
+    "name": "NHP Miniature Circuit Breaker 63A 230V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 230V and 63A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-63A-3P-6KA-IP20-032/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 63A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 63.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-40A-3P-10KA-IP20-033",
+    "model_number": "MOD6-HD-40A-415V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 40A 415V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 415V and 40A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-40A-3P-10KA-IP20-033/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 40A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 40.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-10A-IP40-034",
+    "model_number": "MY4N-10A-24V-IP40",
+    "name": "NHP Control Relay 10A 24V IP40 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 24V and 10A, control duty, IP40 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-10A-IP40-034/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 24V, rated current 10A, IP40 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "24V",
+      "current_a": 10.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP40",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP20-035",
+    "model_number": "TEM3-250A-415V-IP20",
+    "name": "NHP Molded Case Circuit Breaker 250A 415V 3-Phase 25kA IP20 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 415V and 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP20-035/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP20",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-CONT-9A-3P-IP65-036",
+    "model_number": "CA7-9A-24VDC-IP65",
+    "name": "NHP Contactor 9A 24VDC 3-Phase IP65 Surface mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 24VDC and 9A, 3-phase, IP65 protection, Surface mount mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-9A-3P-IP65-036/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 24VDC, rated current 9A, 3-phase, IP65 protection, Surface mount mountable.",
+    "specs": {
+      "voltage": "24VDC",
+      "current_a": 9.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP65",
+      "mounting": "Surface mount"
+    }
+  },
+  {
+    "sku": "NHP-MCB-25A-3P-6KA-IP20-037",
+    "model_number": "MOD6-25A-415V-IP20",
+    "name": "NHP Miniature Circuit Breaker 25A 415V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 415V and 25A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-25A-3P-6KA-IP20-037/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 25A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 25.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-25A-3P-10KA-IP20-038",
+    "model_number": "MOD6-HD-25A-230V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 25A 230V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 230V and 25A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-25A-3P-10KA-IP20-038/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 25A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 25.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-5A-IP20-039",
+    "model_number": "MY4N-5A-110V-IP20",
+    "name": "NHP Control Relay 5A 110V IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 110V and 5A, control duty, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-5A-IP20-039/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 110V, rated current 5A, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "110V",
+      "current_a": 5.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP54-040",
+    "model_number": "TEM3-250A-690V-IP54",
+    "name": "NHP Molded Case Circuit Breaker 250A 690V 3-Phase 25kA IP54 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 690V and 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP54-040/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 690V, rated current 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "690V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP54",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-CONT-43A-3P-IP56-041",
+    "model_number": "CA7-43A-450V-IP56",
+    "name": "NHP Contactor 43A 450V 3-Phase IP56 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 450V and 43A, 3-phase, IP56 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-43A-3P-IP56-041/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 450V, rated current 43A, 3-phase, IP56 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "450V",
+      "current_a": 43.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP56",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-MCB-10A-3P-6KA-IP20-042",
+    "model_number": "MOD6-10A-230V-IP20",
+    "name": "NHP Miniature Circuit Breaker 10A 230V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 230V and 10A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-10A-3P-6KA-IP20-042/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 10A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 10.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-16A-3P-10KA-IP20-043",
+    "model_number": "MOD6-HD-16A-415V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 16A 415V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 415V and 16A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-16A-3P-10KA-IP20-043/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 16A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 16.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-10A-IP40-044",
+    "model_number": "MY4N-10A-230V-IP40",
+    "name": "NHP Control Relay 10A 230V IP40 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 230V and 10A, control duty, IP40 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-10A-IP40-044/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 10A, IP40 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 10.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP40",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP20-045",
+    "model_number": "TEM3-250A-415V-IP20",
+    "name": "NHP Molded Case Circuit Breaker 250A 415V 3-Phase 25kA IP20 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 415V and 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP20-045/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP20",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-CONT-23A-3P-IP20-046",
+    "model_number": "CA7-23A-415V-IP20",
+    "name": "NHP Contactor 23A 415V 3-Phase IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 415V and 23A, 3-phase, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-23A-3P-IP20-046/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 23A, 3-phase, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 23.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-40A-3P-6KA-IP20-047",
+    "model_number": "MOD6-40A-415V-IP20",
+    "name": "NHP Miniature Circuit Breaker 40A 415V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 415V and 40A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-40A-3P-6KA-IP20-047/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 40A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 40.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-50A-3P-10KA-IP20-048",
+    "model_number": "MOD6-HD-50A-230V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 50A 230V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 230V and 50A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-50A-3P-10KA-IP20-048/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 50A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 50.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-5A-IP20-049",
+    "model_number": "MY4N-5A-24VDC-IP20",
+    "name": "NHP Control Relay 5A 24VDC IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 24VDC and 5A, control duty, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-5A-IP20-049/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 24VDC, rated current 5A, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "24VDC",
+      "current_a": 5.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP54-050",
+    "model_number": "TEM3-250A-690V-IP54",
+    "name": "NHP Molded Case Circuit Breaker 250A 690V 3-Phase 25kA IP54 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 690V and 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP54-050/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 690V, rated current 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "690V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP54",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-CONT-12A-3P-IP65-051",
+    "model_number": "CA7-12A-230V-IP65",
+    "name": "NHP Contactor 12A 230V 3-Phase IP65 Surface mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 230V and 12A, 3-phase, IP65 protection, Surface mount mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-12A-3P-IP65-051/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 12A, 3-phase, IP65 protection, Surface mount mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 12.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP65",
+      "mounting": "Surface mount"
+    }
+  },
+  {
+    "sku": "NHP-MCB-20A-3P-6KA-IP20-052",
+    "model_number": "MOD6-20A-230V-IP20",
+    "name": "NHP Miniature Circuit Breaker 20A 230V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 230V and 20A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-20A-3P-6KA-IP20-052/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 20A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 20.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-32A-3P-10KA-IP20-053",
+    "model_number": "MOD6-HD-32A-415V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 32A 415V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 415V and 32A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-32A-3P-10KA-IP20-053/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 32A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 32.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-10A-IP40-054",
+    "model_number": "MY4N-10A-24V-IP40",
+    "name": "NHP Control Relay 10A 24V IP40 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 24V and 10A, control duty, IP40 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-10A-IP40-054/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 24V, rated current 10A, IP40 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "24V",
+      "current_a": 10.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP40",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP20-055",
+    "model_number": "TEM3-250A-415V-IP20",
+    "name": "NHP Molded Case Circuit Breaker 250A 415V 3-Phase 25kA IP20 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 415V and 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP20-055/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP20",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-CONT-60A-3P-IP56-056",
+    "model_number": "CA7-60A-24VDC-IP56",
+    "name": "NHP Contactor 60A 24VDC 3-Phase IP56 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 24VDC and 60A, 3-phase, IP56 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-60A-3P-IP56-056/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 24VDC, rated current 60A, 3-phase, IP56 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "24VDC",
+      "current_a": 60.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP56",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-MCB-6A-3P-6KA-IP20-057",
+    "model_number": "MOD6-6A-415V-IP20",
+    "name": "NHP Miniature Circuit Breaker 6A 415V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 415V and 6A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-6A-3P-6KA-IP20-057/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 6A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 6.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-20A-3P-10KA-IP20-058",
+    "model_number": "MOD6-HD-20A-230V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 20A 230V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 230V and 20A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-20A-3P-10KA-IP20-058/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 20A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 20.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-5A-IP20-059",
+    "model_number": "MY4N-5A-110V-IP20",
+    "name": "NHP Control Relay 5A 110V IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 110V and 5A, control duty, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-5A-IP20-059/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 110V, rated current 5A, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "110V",
+      "current_a": 5.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP54-060",
+    "model_number": "TEM3-250A-690V-IP54",
+    "name": "NHP Molded Case Circuit Breaker 250A 690V 3-Phase 25kA IP54 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 690V and 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP54-060/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 690V, rated current 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "690V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP54",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-CONT-32A-3P-IP20-061",
+    "model_number": "CA7-32A-450V-IP20",
+    "name": "NHP Contactor 32A 450V 3-Phase IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 450V and 32A, 3-phase, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-32A-3P-IP20-061/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 450V, rated current 32A, 3-phase, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "450V",
+      "current_a": 32.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-32A-3P-6KA-IP20-062",
+    "model_number": "MOD6-32A-230V-IP20",
+    "name": "NHP Miniature Circuit Breaker 32A 230V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 230V and 32A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-32A-3P-6KA-IP20-062/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 32A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 32.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-63A-3P-10KA-IP20-063",
+    "model_number": "MOD6-HD-63A-415V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 63A 415V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 415V and 63A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-63A-3P-10KA-IP20-063/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 63A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 63.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-10A-IP40-064",
+    "model_number": "MY4N-10A-230V-IP40",
+    "name": "NHP Control Relay 10A 230V IP40 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 230V and 10A, control duty, IP40 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-10A-IP40-064/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 10A, IP40 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 10.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP40",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP20-065",
+    "model_number": "TEM3-250A-415V-IP20",
+    "name": "NHP Molded Case Circuit Breaker 250A 415V 3-Phase 25kA IP20 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 415V and 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP20-065/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP20",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-CONT-16A-3P-IP65-066",
+    "model_number": "CA7-16A-415V-IP65",
+    "name": "NHP Contactor 16A 415V 3-Phase IP65 Surface mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 415V and 16A, 3-phase, IP65 protection, Surface mount mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-16A-3P-IP65-066/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 16A, 3-phase, IP65 protection, Surface mount mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 16.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP65",
+      "mounting": "Surface mount"
+    }
+  },
+  {
+    "sku": "NHP-MCB-16A-3P-6KA-IP20-067",
+    "model_number": "MOD6-16A-415V-IP20",
+    "name": "NHP Miniature Circuit Breaker 16A 415V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 415V and 16A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-16A-3P-6KA-IP20-067/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 16A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 16.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-40A-3P-10KA-IP20-068",
+    "model_number": "MOD6-HD-40A-230V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 40A 230V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 230V and 40A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-40A-3P-10KA-IP20-068/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 40A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 40.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-5A-IP20-069",
+    "model_number": "MY4N-5A-24VDC-IP20",
+    "name": "NHP Control Relay 5A 24VDC IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 24VDC and 5A, control duty, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-5A-IP20-069/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 24VDC, rated current 5A, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "24VDC",
+      "current_a": 5.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP54-070",
+    "model_number": "TEM3-250A-690V-IP54",
+    "name": "NHP Molded Case Circuit Breaker 250A 690V 3-Phase 25kA IP54 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 690V and 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP54-070/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 690V, rated current 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "690V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP54",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-CONT-9A-3P-IP56-071",
+    "model_number": "CA7-9A-230V-IP56",
+    "name": "NHP Contactor 9A 230V 3-Phase IP56 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 230V and 9A, 3-phase, IP56 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-9A-3P-IP56-071/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 9A, 3-phase, IP56 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 9.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP56",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-MCB-63A-3P-6KA-IP20-072",
+    "model_number": "MOD6-63A-230V-IP20",
+    "name": "NHP Miniature Circuit Breaker 63A 230V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 230V and 63A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-63A-3P-6KA-IP20-072/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 63A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 63.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-25A-3P-10KA-IP20-073",
+    "model_number": "MOD6-HD-25A-415V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 25A 415V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 415V and 25A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-25A-3P-10KA-IP20-073/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 25A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 25.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-10A-IP40-074",
+    "model_number": "MY4N-10A-24V-IP40",
+    "name": "NHP Control Relay 10A 24V IP40 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 24V and 10A, control duty, IP40 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-10A-IP40-074/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 24V, rated current 10A, IP40 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "24V",
+      "current_a": 10.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP40",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP20-075",
+    "model_number": "TEM3-250A-415V-IP20",
+    "name": "NHP Molded Case Circuit Breaker 250A 415V 3-Phase 25kA IP20 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 415V and 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP20-075/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP20",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-CONT-43A-3P-IP20-076",
+    "model_number": "CA7-43A-24VDC-IP20",
+    "name": "NHP Contactor 43A 24VDC 3-Phase IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 24VDC and 43A, 3-phase, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-43A-3P-IP20-076/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 24VDC, rated current 43A, 3-phase, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "24VDC",
+      "current_a": 43.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-25A-3P-6KA-IP20-077",
+    "model_number": "MOD6-25A-415V-IP20",
+    "name": "NHP Miniature Circuit Breaker 25A 415V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 415V and 25A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-25A-3P-6KA-IP20-077/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 25A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 25.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-16A-3P-10KA-IP20-078",
+    "model_number": "MOD6-HD-16A-230V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 16A 230V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 230V and 16A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-16A-3P-10KA-IP20-078/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 16A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 16.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-5A-IP20-079",
+    "model_number": "MY4N-5A-110V-IP20",
+    "name": "NHP Control Relay 5A 110V IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 110V and 5A, control duty, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-5A-IP20-079/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 110V, rated current 5A, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "110V",
+      "current_a": 5.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP54-080",
+    "model_number": "TEM3-250A-690V-IP54",
+    "name": "NHP Molded Case Circuit Breaker 250A 690V 3-Phase 25kA IP54 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 690V and 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP54-080/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 690V, rated current 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "690V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP54",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-CONT-23A-3P-IP65-081",
+    "model_number": "CA7-23A-450V-IP65",
+    "name": "NHP Contactor 23A 450V 3-Phase IP65 Surface mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 450V and 23A, 3-phase, IP65 protection, Surface mount mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-23A-3P-IP65-081/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 450V, rated current 23A, 3-phase, IP65 protection, Surface mount mountable.",
+    "specs": {
+      "voltage": "450V",
+      "current_a": 23.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP65",
+      "mounting": "Surface mount"
+    }
+  },
+  {
+    "sku": "NHP-MCB-10A-3P-6KA-IP20-082",
+    "model_number": "MOD6-10A-230V-IP20",
+    "name": "NHP Miniature Circuit Breaker 10A 230V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 230V and 10A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-10A-3P-6KA-IP20-082/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 10A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 10.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-50A-3P-10KA-IP20-083",
+    "model_number": "MOD6-HD-50A-415V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 50A 415V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 415V and 50A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-50A-3P-10KA-IP20-083/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 50A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 50.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-10A-IP40-084",
+    "model_number": "MY4N-10A-230V-IP40",
+    "name": "NHP Control Relay 10A 230V IP40 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 230V and 10A, control duty, IP40 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-10A-IP40-084/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 10A, IP40 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 10.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP40",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP20-085",
+    "model_number": "TEM3-250A-415V-IP20",
+    "name": "NHP Molded Case Circuit Breaker 250A 415V 3-Phase 25kA IP20 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 415V and 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP20-085/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP20",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-CONT-12A-3P-IP56-086",
+    "model_number": "CA7-12A-415V-IP56",
+    "name": "NHP Contactor 12A 415V 3-Phase IP56 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 415V and 12A, 3-phase, IP56 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-12A-3P-IP56-086/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 12A, 3-phase, IP56 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 12.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP56",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-MCB-40A-3P-6KA-IP20-087",
+    "model_number": "MOD6-40A-415V-IP20",
+    "name": "NHP Miniature Circuit Breaker 40A 415V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 415V and 40A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-40A-3P-6KA-IP20-087/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 40A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 40.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-32A-3P-10KA-IP20-088",
+    "model_number": "MOD6-HD-32A-230V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 32A 230V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 230V and 32A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-32A-3P-10KA-IP20-088/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 32A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 32.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-5A-IP20-089",
+    "model_number": "MY4N-5A-24VDC-IP20",
+    "name": "NHP Control Relay 5A 24VDC IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 24VDC and 5A, control duty, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-5A-IP20-089/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 24VDC, rated current 5A, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "24VDC",
+      "current_a": 5.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP54-090",
+    "model_number": "TEM3-250A-690V-IP54",
+    "name": "NHP Molded Case Circuit Breaker 250A 690V 3-Phase 25kA IP54 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 690V and 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP54-090/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 690V, rated current 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "690V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP54",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-CONT-60A-3P-IP20-091",
+    "model_number": "CA7-60A-230V-IP20",
+    "name": "NHP Contactor 60A 230V 3-Phase IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 230V and 60A, 3-phase, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-60A-3P-IP20-091/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 60A, 3-phase, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 60.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-20A-3P-6KA-IP20-092",
+    "model_number": "MOD6-20A-230V-IP20",
+    "name": "NHP Miniature Circuit Breaker 20A 230V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 230V and 20A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-20A-3P-6KA-IP20-092/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 20A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 20.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-20A-3P-10KA-IP20-093",
+    "model_number": "MOD6-HD-20A-415V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 20A 415V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 415V and 20A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-20A-3P-10KA-IP20-093/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 20A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 20.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-10A-IP40-094",
+    "model_number": "MY4N-10A-24V-IP40",
+    "name": "NHP Control Relay 10A 24V IP40 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 24V and 10A, control duty, IP40 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-10A-IP40-094/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 24V, rated current 10A, IP40 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "24V",
+      "current_a": 10.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP40",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP20-095",
+    "model_number": "TEM3-250A-415V-IP20",
+    "name": "NHP Molded Case Circuit Breaker 250A 415V 3-Phase 25kA IP20 Panel mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 415V and 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP20-095/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 250A, 3-phase, breaking capacity 25kA, IP20 protection, Panel mount mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP20",
+      "mounting": "Panel mount"
+    }
+  },
+  {
+    "sku": "NHP-CONT-32A-3P-IP65-096",
+    "model_number": "CA7-32A-24VDC-IP65",
+    "name": "NHP Contactor 32A 24VDC 3-Phase IP65 Surface mount",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Contactor",
+    "description": "NHP contactor rated at 24VDC and 32A, 3-phase, IP65 protection, Surface mount mounting.",
+    "datasheet_url": "/api/products/NHP-CONT-32A-3P-IP65-096/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 24VDC, rated current 32A, 3-phase, IP65 protection, Surface mount mountable.",
+    "specs": {
+      "voltage": "24VDC",
+      "current_a": 32.0,
+      "phases": 3,
+      "breaking_ka": null,
+      "ip_rating": "IP65",
+      "mounting": "Surface mount"
+    }
+  },
+  {
+    "sku": "NHP-MCB-6A-3P-6KA-IP20-097",
+    "model_number": "MOD6-6A-415V-IP20",
+    "name": "NHP Miniature Circuit Breaker 6A 415V 3-Phase 6kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP miniature circuit breaker rated at 415V and 6A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-6A-3P-6KA-IP20-097/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 415V, rated current 6A, 3-phase, breaking capacity 6kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "415V",
+      "current_a": 6.0,
+      "phases": 3,
+      "breaking_ka": 6.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCB-HD-63A-3P-10KA-IP20-098",
+    "model_number": "MOD6-HD-63A-230V-IP20",
+    "name": "NHP Heavy-Duty Miniature Circuit Breaker 63A 230V 3-Phase 10kA IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Circuit Breaker",
+    "description": "NHP heavy-duty miniature circuit breaker rated at 230V and 63A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCB-HD-63A-3P-10KA-IP20-098/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 230V, rated current 63A, 3-phase, breaking capacity 10kA, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "230V",
+      "current_a": 63.0,
+      "phases": 3,
+      "breaking_ka": 10.0,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-RLY-5A-IP20-099",
+    "model_number": "MY4N-5A-110V-IP20",
+    "name": "NHP Control Relay 5A 110V IP20 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Relay",
+    "description": "NHP control relay rated at 110V and 5A, control duty, IP20 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-RLY-5A-IP20-099/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 110V, rated current 5A, IP20 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "110V",
+      "current_a": 5.0,
+      "phases": null,
+      "breaking_ka": null,
+      "ip_rating": "IP20",
+      "mounting": "DIN rail"
+    }
+  },
+  {
+    "sku": "NHP-MCCB-250A-3P-25KA-IP54-100",
+    "model_number": "TEM3-250A-690V-IP54",
+    "name": "NHP Molded Case Circuit Breaker 250A 690V 3-Phase 25kA IP54 DIN rail",
+    "brand": "NHP",
+    "supplier": "NHP",
+    "category": "Molded Case Circuit Breaker",
+    "description": "NHP molded case circuit breaker rated at 690V and 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mounting.",
+    "datasheet_url": "/api/products/NHP-MCCB-250A-3P-25KA-IP54-100/datasheet.pdf",
+    "datasheet_text": "Rated operational voltage 690V, rated current 250A, 3-phase, breaking capacity 25kA, IP54 protection, DIN rail mountable.",
+    "specs": {
+      "voltage": "690V",
+      "current_a": 250.0,
+      "phases": 3,
+      "breaking_ka": 25.0,
+      "ip_rating": "IP54",
+      "mounting": "DIN rail"
+    }
+  }
+]

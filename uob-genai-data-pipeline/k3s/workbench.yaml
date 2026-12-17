@@ -137,6 +137,7 @@ spec:
         - name: worker
           image: genai-backend:k3s
           imagePullPolicy: Never
+          workingDir: /app
           command:
             - "celery"
             - "-A"
@@ -145,6 +146,8 @@ spec:
             - "--loglevel=info"
             - "--concurrency=1"
           env:
+            - name: PYTHONPATH
+              value: "/app"
             - name: CELERY_BROKER_URL
               value: "redis://redis:6379/0"
             - name: CELERY_RESULT_BACKEND

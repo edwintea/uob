@@ -2,7 +2,9 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: workbench-ingress
+  namespace: uob
 spec:
+  ingressClassName: traefik
   rules:
     - http:
         paths:
@@ -34,4 +36,3 @@ spec:
                 name: frontend
                 port:
                   number: 80
-
