@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 
-interface ProductSpec {
+export interface ProductSpec {
   voltage?: string | null;
   voltage_raw?: string | null;
   voltage_norm?: string | null;
@@ -11,19 +11,34 @@ interface ProductSpec {
   mounting?: string | null;
 }
 
-interface ProductSearchItem {
+export interface PriceTierInfo {
+  new_price?: number | null;
+  t3_price?: number | null;
+  t2_price?: number | null;
+  list_price?: number | null;
+  lowest_price?: number | null;
+  highest_price?: number | null;
+  lowest_tier?: string | null;
+  highest_tier?: string | null;
+  tier_spread?: number | null;
+}
+
+export interface ProductSearchItem {
+  record_key?: string | null;
   product_name: string;
   sku: string;
   model_number: string;
   brand: string;
+  supplier?: string;
   specifications: ProductSpec;
+  price_tiers?: PriceTierInfo | null;
   datasheet_url?: string | null;
   is_exact_match: boolean;
   differences: string[];
   match_explanation: string;
 }
 
-interface SearchResponse {
+export interface SearchResponse {
   query: string;
   response_time_ms: number;
   exact_match_found: boolean;
@@ -31,14 +46,14 @@ interface SearchResponse {
   results: ProductSearchItem[];
 }
 
-interface CompareRow {
+export interface CompareRow {
   attribute: string;
   model_a: unknown;
   model_b: unknown;
   same: boolean;
 }
 
-interface CompareState {
+export interface CompareState {
   skuA: string;
   skuB: string;
   rows: CompareRow[];
@@ -50,6 +65,43 @@ function escapeHtml(val: unknown): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function formatMoney(val: number | null | undefined): string | null {
+  if (val == null || Number.isNaN(Number(val)) || Number(val) < 0) {
+    return null;
+  }
+  return Number(val).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function formatPriceTiersText(tiers?: PriceTierInfo | null): string {
+  if (!tiers) return "-";
+  const parts: string[] = [];
+  const newP = formatMoney(tiers.new_price);
+  const t3P = formatMoney(tiers.t3_price);
+  const t2P = formatMoney(tiers.t2_price);
+  const listP = formatMoney(tiers.list_price);
+  const lowP = formatMoney(tiers.lowest_price);
+  const highP = formatMoney(tiers.highest_price);
+  const spreadP = formatMoney(tiers.tier_spread);
+
+  if (newP) parts.push(`New Price: ${newP}`);
+  if (t3P) parts.push(`T3: ${t3P}`);
+  if (t2P) parts.push(`T2: ${t2P}`);
+  if (listP) parts.push(`List Price: ${listP}`);
+
+  if (parts.length === 0) return "-";
+
+  let summary = parts.join(" | ");
+  if (lowP && highP) {
+    summary += ` (Lowest: ${tiers.lowest_tier || "Tier"} ${lowP}, Highest: ${
+      tiers.highest_tier || "Tier"
+    } ${highP}${spreadP ? `, Spread: ${spreadP}` : ""})`;
+  }
+  return summary;
 }
 
 function resolveDatasheetHref(
@@ -112,6 +164,7 @@ function openPdfPrintWindow(params: {
               <th>Product</th>
               <th>Match &amp; Differences</th>
               <th>Specifications</th>
+              <th>Price Tiers</th>
               <th>Datasheet</th>
             </tr>
           </thead>
@@ -143,6 +196,7 @@ function openPdfPrintWindow(params: {
                       ${diffsHtml}
                     </td>
                     <td class="small">${escapeHtml(formatSpecs(item.specifications))}</td>
+                    <td class="small">${escapeHtml(formatPriceTiersText(item.price_tiers))}</td>
                     <td class="small">
                       <a href="${escapeHtml(datasheetHref)}" target="_blank" rel="noreferrer">Open Datasheet PDF</a>
                     </td>
@@ -260,7 +314,9 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
       const data = await res.json();
       const recordKind = data.record_kind ?? "NHP_PRODUCT";
       setStatus(
-        `Indexed ${data.products_processed} NHP products (${data.chunks_indexed} chunks, record_kind=${recordKind}) into ${data.collection}.`
+        `Indexed ${data.products_processed ?? data.records_processed ?? 0} NHP products (${
+          data.chunks_indexed ?? 0
+        } chunks, record_kind=${recordKind}) into ${data.collection}.`
       );
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "Failed to ingest sample products.");
@@ -330,7 +386,15 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
 
   return (
     <div style={{ padding: 16 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 8,
+          flexWrap: "wrap",
+        }}
+      >
         <h3 style={{ margin: 0 }}>NHP Product Search &amp; Datasheet Retrieval</h3>
         <button
           type="button"
@@ -348,7 +412,10 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
         </button>
       </div>
 
-      <form onSubmit={handleSearch} style={{ display: "flex", gap: 8, marginTop: 12, marginBottom: 12 }}>
+      <form
+        onSubmit={handleSearch}
+        style={{ display: "flex", gap: 8, marginTop: 12, marginBottom: 12 }}
+      >
         <input
           type="text"
           value={query}
@@ -356,16 +423,29 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
           placeholder="e.g. Find me an NHP contactor rated at 450V with IP56 protection and DIN rail mounting."
           style={{ flex: 1, padding: 8 }}
         />
-        <button type="submit" disabled={loading}>Search</button>
-        <button type="button" onClick={handleIngest} disabled={loading}>Load Sample</button>
+        <button type="submit" disabled={loading}>
+          Search
+        </button>
+        <button type="button" onClick={handleIngest} disabled={loading}>
+          Load Sample
+        </button>
       </form>
 
       {status && <p style={{ fontSize: 13, color: "#444" }}>{status}</p>}
-      {searchData?.notice && <p style={{ fontSize: 13, color: "#9a5b00" }}>{searchData.notice}</p>}
+      {searchData?.notice && (
+        <p style={{ fontSize: 13, color: "#9a5b00" }}>{searchData.notice}</p>
+      )}
 
       {hasSearch && searchData && (
         <div style={{ marginBottom: 12 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              marginBottom: 8,
+            }}
+          >
             <strong>Search Results ({searchData.results.length})</strong>
             <button
               type="button"
@@ -383,29 +463,57 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
             </button>
           </div>
 
-          {searchData.results.map((item) => {
+          {searchData.results.map((item, itemIdx) => {
             const datasheetHref = resolveDatasheetHref(
               item.datasheet_url,
               apiBaseUrl,
               item.sku
             );
+            const tiersText = formatPriceTiersText(item.price_tiers);
+            const rowKey = item.record_key || `${item.sku}-${item.model_number}-${itemIdx}`;
+
             return (
-              <div key={item.sku} style={{ border: "1px solid #ddd", borderRadius: 6, padding: 12, marginBottom: 10 }}>
-                <strong>{item.product_name}</strong> — <span>{item.is_exact_match ? "Exact Match" : "Alternative"}</span>
+              <div
+                key={rowKey}
+                style={{
+                  border: "1px solid #ddd",
+                  borderRadius: 6,
+                  padding: 12,
+                  marginBottom: 10,
+                }}
+              >
+                <strong>{item.product_name}</strong> —{" "}
+                <span>{item.is_exact_match ? "Exact Match" : "Alternative"}</span>
                 <div style={{ fontSize: 13, color: "#555" }}>
                   SKU: {item.sku} | Model: {item.model_number} | Brand: {item.brand}
                 </div>
-                <div style={{ fontSize: 13, margin: "6px 0" }}>{formatSpecs(item.specifications)}</div>
+                <div style={{ fontSize: 13, margin: "6px 0" }}>
+                  {formatSpecs(item.specifications)}
+                </div>
+                {tiersText !== "-" && (
+                  <div style={{ fontSize: 13, margin: "6px 0", color: "#1e3a8a" }}>
+                    <strong>Price Tiers:</strong> {tiersText}
+                  </div>
+                )}
                 <div>{item.match_explanation}</div>
                 {item.differences && item.differences.length > 0 && (
-                  <ul style={{ margin: "6px 0 0 18px", padding: 0, fontSize: 13, color: "#9a3412" }}>
+                  <ul
+                    style={{
+                      margin: "6px 0 0 18px",
+                      padding: 0,
+                      fontSize: 13,
+                      color: "#9a3412",
+                    }}
+                  >
                     {item.differences.map((diff, idx) => (
-                      <li key={`${item.sku}-diff-${idx}`}>{diff}</li>
+                      <li key={`${rowKey}-diff-${idx}`}>{diff}</li>
                     ))}
                   </ul>
                 )}
                 <div style={{ marginTop: 6 }}>
-                  <a href={datasheetHref} target="_blank" rel="noreferrer">Open Datasheet PDF</a>
+                  <a href={datasheetHref} target="_blank" rel="noreferrer">
+                    Open Datasheet PDF
+                  </a>
                 </div>
               </div>
             );
@@ -414,7 +522,14 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
       )}
 
       <hr style={{ margin: "20px 0" }} />
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: 10,
+        }}
+      >
         <h4 style={{ margin: 0 }}>Compare Two Models</h4>
         {hasCompare && compareState && (
           <button
@@ -435,9 +550,19 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
       </div>
 
       <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-        <input value={skuA} onChange={(e) => setSkuA(e.target.value)} placeholder="SKU A" />
-        <input value={skuB} onChange={(e) => setSkuB(e.target.value)} placeholder="SKU B" />
-        <button type="button" onClick={handleCompare} disabled={loading}>Compare</button>
+        <input
+          value={skuA}
+          onChange={(e) => setSkuA(e.target.value)}
+          placeholder="SKU A"
+        />
+        <input
+          value={skuB}
+          onChange={(e) => setSkuB(e.target.value)}
+          placeholder="SKU B"
+        />
+        <button type="button" onClick={handleCompare} disabled={loading}>
+          Compare
+        </button>
       </div>
 
       {hasCompare && compareState && (
@@ -454,9 +579,15 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
             {compareState.rows.map((row) => (
               <tr key={row.attribute}>
                 <td style={{ border: "1px solid #ddd", padding: 6 }}>{row.attribute}</td>
-                <td style={{ border: "1px solid #ddd", padding: 6 }}>{String(row.model_a ?? "-")}</td>
-                <td style={{ border: "1px solid #ddd", padding: 6 }}>{String(row.model_b ?? "-")}</td>
-                <td style={{ border: "1px solid #ddd", padding: 6 }}>{row.same ? "Same" : "Different"}</td>
+                <td style={{ border: "1px solid #ddd", padding: 6 }}>
+                  {String(row.model_a ?? "-")}
+                </td>
+                <td style={{ border: "1px solid #ddd", padding: 6 }}>
+                  {String(row.model_b ?? "-")}
+                </td>
+                <td style={{ border: "1px solid #ddd", padding: 6 }}>
+                  {row.same ? "Same" : "Different"}
+                </td>
               </tr>
             ))}
           </tbody>

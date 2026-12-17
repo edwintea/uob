@@ -9,6 +9,18 @@ export interface ProductSpecView {
     mounting?: string | null;
 }
 
+export interface PriceTierView {
+    new_price?: number | null;
+    t3_price?: number | null;
+    t2_price?: number | null;
+    list_price?: number | null;
+    lowest_price?: number | null;
+    highest_price?: number | null;
+    lowest_tier?: string | null;
+    highest_tier?: string | null;
+    tier_spread?: number | null;
+}
+
 export interface SearchResultItemView {
     product_name: string;
     sku: string;
@@ -16,6 +28,7 @@ export interface SearchResultItemView {
     brand?: string;
     supplier?: string;
     specifications?: ProductSpecView;
+    price_tiers?: PriceTierView | null;
     datasheet_url?: string | null;
     is_exact_match?: boolean;
     differences?: string[];
@@ -53,6 +66,16 @@ function escapeHtml(val: unknown): string {
         .replace(/"/g, "&quot;");
 }
 
+function formatMoney(val: number | null | undefined): string | null {
+    if (val == null || Number.isNaN(Number(val)) || Number(val) < 0) {
+        return null;
+    }
+    return Number(val).toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    });
+}
+
 function formatSpecSummary(spec?: ProductSpecView): string {
     if (!spec) return "-";
     const voltage = spec.voltage ?? spec.voltage_raw ?? spec.voltage_norm ?? "-";
@@ -65,6 +88,36 @@ function formatSpecSummary(spec?: ProductSpecView): string {
         spec.mounting ? `Mounting: ${spec.mounting}` : null,
     ].filter(Boolean);
     return parts.join(" | ");
+}
+
+function formatPriceTiersHtml(tiers?: PriceTierView | null): string {
+    if (!tiers) return `<span class="muted">-</span>`;
+
+    const entries: string[] = [];
+    const newP = formatMoney(tiers.new_price);
+    const t3P = formatMoney(tiers.t3_price);
+    const t2P = formatMoney(tiers.t2_price);
+    const listP = formatMoney(tiers.list_price);
+    const lowP = formatMoney(tiers.lowest_price);
+    const highP = formatMoney(tiers.highest_price);
+    const spreadP = formatMoney(tiers.tier_spread);
+
+    if (newP) entries.push(`<div><strong>New Price:</strong> ${escapeHtml(newP)}</div>`);
+    if (t3P) entries.push(`<div><strong>T3:</strong> ${escapeHtml(t3P)}</div>`);
+    if (t2P) entries.push(`<div><strong>T2:</strong> ${escapeHtml(t2P)}</div>`);
+    if (listP) entries.push(`<div><strong>List Price:</strong> ${escapeHtml(listP)}</div>`);
+
+    if (lowP && highP) {
+        entries.push(
+            `<div class="muted">Low: ${escapeHtml(tiers.lowest_tier || "Tier")} ${escapeHtml(
+                lowP
+            )} | High: ${escapeHtml(tiers.highest_tier || "Tier")} ${escapeHtml(highP)}${
+                spreadP ? ` | Spread: ${escapeHtml(spreadP)}` : ""
+            }</div>`
+        );
+    }
+
+    return entries.length > 0 ? entries.join("") : `<span class="muted">-</span>`;
 }
 
 export function exportProductReportPdf(params: {
@@ -91,6 +144,7 @@ export function exportProductReportPdf(params: {
                         <th>Product Name</th>
                         <th>Match &amp; Differences</th>
                         <th>Key Specifications</th>
+                        <th>Price Tiers</th>
                         <th>Datasheet</th>
                     </tr>
                 </thead>
@@ -122,6 +176,7 @@ export function exportProductReportPdf(params: {
                                     ${diffs}
                                 </td>
                                 <td class="small">${escapeHtml(formatSpecSummary(item.specifications))}</td>
+                                <td class="small">${formatPriceTiersHtml(item.price_tiers)}</td>
                                 <td class="small">${datasheetHtml}</td>
                             </tr>`;
                         })

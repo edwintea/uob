@@ -3,6 +3,7 @@ import { DomainTag, IngestPayload, SourceType } from "../types";
 
 type IngestionMode = "RAG_DOC" | "NHP_PRODUCT";
 type JobStatusPhase = "IDLE" | "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED";
+type LoadTargetExt = ".txt" | ".md" | ".json" | ".xlsx";
 
 export interface NhpIngestSummary {
     job_id?: string;
@@ -75,6 +76,11 @@ const SAMPLE_NHP_JSON = JSON.stringify(
     2
 );
 
+function getFileExt(fileName: string): string {
+    const idx = fileName.toLowerCase().lastIndexOf(".");
+    return idx >= 0 ? fileName.toLowerCase().slice(idx) : "";
+}
+
 async function readErrorMessage(res: Response, fallback: string): Promise<string> {
     const raw = await res.text();
     if (!raw) return `${fallback} (HTTP ${res.status})`;
@@ -109,6 +115,9 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
     // NHP Product ingestion state (record_kind: "NHP_PRODUCT")
     const [nhpJsonText, setNhpJsonText] = useState(SAMPLE_NHP_JSON);
     const [sampleFilePath, setSampleFilePath] = useState("data/sample_nhp_products.json");
+    const [xlsxSheetName, setXlsxSheetName] = useState("NHP Price List");
+    const [uploadedXlsxFile, setUploadedXlsxFile] = useState<File | null>(null);
+    const [loadedFileName, setLoadedFileName] = useState<string | null>(null);
     const [nhpPhase, setNhpPhase] = useState<JobStatusPhase>("IDLE");
     const [nhpPercent, setNhpPercent] = useState(0);
     const [nhpStageLabel, setNhpStageLabel] = useState("Ready to ingest NHP catalogue");
@@ -118,6 +127,8 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
     const [feedback, setFeedback] = useState<string | null>(null);
     const [isError, setIsError] = useState(false);
 
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
+    const pendingExtRef = useRef<LoadTargetExt | null>(null);
     const mountedRef = useRef(true);
     const runSeqRef = useRef(0);
 
@@ -129,8 +140,27 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
         };
     }, []);
 
+    const triggerFilePicker = (ext: LoadTargetExt) => {
+        setIsError(false);
+        setFeedback(null);
+        pendingExtRef.current = ext;
+
+        if (ext === ".xlsx" && mode !== "NHP_PRODUCT") {
+            setMode("NHP_PRODUCT");
+        }
+
+        if (fileInputRef.current) {
+            fileInputRef.current.value = "";
+            fileInputRef.current.accept =
+                ext === ".xlsx"
+                    ? ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    : ext;
+            fileInputRef.current.click();
+        }
+    };
+
     const pollNhpIngestJob = async (jobId: string, startedAt: number, runId: number) => {
-        const maxPolls = 180; // up to ~3 minutes at 1s interval
+        const maxPolls = 300; // up to ~5 minutes at 1s interval
         for (let attempt = 0; attempt < maxPolls; attempt++) {
             if (!mountedRef.current || runSeqRef.current !== runId) return;
 
@@ -201,21 +231,57 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
 
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
+        const expectedExt = pendingExtRef.current;
+        pendingExtRef.current = null;
+        e.target.value = "";
+
         if (!file) return;
-        const text = await file.text();
+
+        const ext = getFileExt(file.name);
+        const allowed: LoadTargetExt[] = [".txt", ".md", ".json", ".xlsx"];
+        if (!allowed.includes(ext as LoadTargetExt)) {
+            setIsError(true);
+            setFeedback(`Unsupported file extension "${ext || "unknown"}". Use .txt, .md, .json, or .xlsx.`);
+            return;
+        }
+
+        if (expectedExt && ext !== expectedExt) {
+            setIsError(true);
+            setFeedback(`Selected file (${ext}) does not match Load ${expectedExt}.`);
+            return;
+        }
+
         setIsError(false);
-        if (mode === "NHP_PRODUCT") {
+
+        if (ext === ".xlsx") {
+            setMode("NHP_PRODUCT");
+            setUploadedXlsxFile(file);
+            setLoadedFileName(file.name);
+            setNhpPhase("IDLE");
+            setNhpPercent(0);
+            setNhpStageLabel(
+                `Loaded Excel file: ${file.name} (sheet: ${xlsxSheetName || "NHP Price List"})`
+            );
+            setFeedback(`Loaded Excel file: ${file.name}`);
+            return;
+        }
+
+        setUploadedXlsxFile(null);
+        setLoadedFileName(file.name);
+        const text = await file.text();
+
+        if (ext === ".json" && mode === "NHP_PRODUCT") {
             setNhpJsonText(text);
             setNhpPhase("IDLE");
             setNhpPercent(0);
-            setNhpStageLabel(`Loaded file: ${file.name}`);
+            setNhpStageLabel(`Loaded JSON file: ${file.name}`);
             setFeedback(`Loaded NHP JSON file: ${file.name}`);
         } else {
+            setMode("RAG_DOC");
             setDocumentTitle(file.name);
             setRawContent(text);
             setFeedback(`Loaded document file: ${file.name}`);
         }
-        e.target.value = "";
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -254,34 +320,54 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
             } else {
                 setNhpPhase("QUEUED");
                 setNhpPercent(5);
-                setNhpStageLabel("Validating payload & queuing async NHP ingest...");
-
-                let parsedProducts: unknown = null;
-                if (nhpJsonText.trim()) {
-                    try {
-                        parsedProducts = JSON.parse(nhpJsonText);
-                    } catch {
-                        throw new Error("Invalid JSON format in NHP Product Catalogue payload");
-                    }
-                }
-
-                const bodyPayload = Array.isArray(parsedProducts)
-                    ? {
-                          products: parsedProducts,
-                          sample_file_path: sampleFilePath,
-                          async_mode: true,
-                      }
-                    : {
-                          sample_file_path: sampleFilePath,
-                          async_mode: true,
-                      };
+                setNhpStageLabel(
+                    uploadedXlsxFile
+                        ? `Uploading ${uploadedXlsxFile.name} & queuing async NHP ingest...`
+                        : "Validating payload & queuing async NHP ingest..."
+                );
 
                 const startedAt = performance.now();
-                const res = await fetch("api/products/ingest", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(bodyPayload),
-                });
+                let res: Response;
+
+                if (uploadedXlsxFile) {
+                    const formData = new FormData();
+                    formData.append("file", uploadedXlsxFile);
+                    formData.append("record_kind", "NHP_PRODUCT");
+                    formData.append("sheet_name", xlsxSheetName.trim() || "NHP Price List");
+                    formData.append("async_mode", "true");
+
+                    res = await fetch("api/products/ingest/upload", {
+                        method: "POST",
+                        body: formData,
+                    });
+                } else {
+                    let parsedProducts: unknown = null;
+                    if (nhpJsonText.trim()) {
+                        try {
+                            parsedProducts = JSON.parse(nhpJsonText);
+                        } catch {
+                            throw new Error("Invalid JSON format in NHP Product Catalogue payload");
+                        }
+                    }
+
+                    const bodyPayload = Array.isArray(parsedProducts)
+                        ? {
+                              products: parsedProducts,
+                              sample_file_path: sampleFilePath,
+                              async_mode: true,
+                          }
+                        : {
+                              sample_file_path: sampleFilePath,
+                              async_mode: true,
+                          };
+
+                    res = await fetch("api/products/ingest", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(bodyPayload),
+                    });
+                }
+
                 if (!res.ok) {
                     throw new Error(await readErrorMessage(res, "Failed to ingest NHP products"));
                 }
@@ -289,7 +375,11 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                 if (!mountedRef.current || runSeqRef.current !== runId) return;
 
                 if (data.job_id) {
-                    setNhpPhase(String(data.status || "QUEUED").toUpperCase() === "RUNNING" ? "RUNNING" : "QUEUED");
+                    setNhpPhase(
+                        String(data.status || "QUEUED").toUpperCase() === "RUNNING"
+                            ? "RUNNING"
+                            : "QUEUED"
+                    );
                     setNhpStageLabel(`Queued job ${data.job_id}...`);
                     setFeedback(`Queued NHP ingest job ${data.job_id}`);
                     await pollNhpIngestJob(String(data.job_id), startedAt, runId);
@@ -339,27 +429,77 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
 
     return (
         <form onSubmit={handleSubmit} style={styles.card}>
+            <input
+                ref={fileInputRef}
+                type="file"
+                onChange={handleFileUpload}
+                style={{ display: "none" }}
+            />
+
             <div style={styles.headerRow}>
                 <div>
                     <h2 style={styles.title}>1. Upstream Ingestion & Data Contract</h2>
                     <p style={styles.subtitle}>
                         {mode === "RAG_DOC"
                             ? "Define source/target mapping, data quality parameters, and dispatch async Celery prep jobs."
-                            : "Ingest NHP electrical products & technical datasheets with record_kind = NHP_PRODUCT."}
+                            : "Ingest NHP electrical products & price tiers (New Price, T3, T2, List Price) with record_kind = NHP_PRODUCT."}
                     </p>
                 </div>
                 <div style={styles.headerActions}>
-                    <label style={styles.uploadBtn}>
-                        Load .txt / .md / .json
-                        <input
-                            type="file"
-                            accept=".txt,.md,.json,.csv,.log"
-                            onChange={handleFileUpload}
-                            style={{ display: "none" }}
-                        />
-                    </label>
+                    <button
+                        type="button"
+                        onClick={() => triggerFilePicker(".txt")}
+                        style={styles.uploadBtn}
+                    >
+                        Load .txt
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => triggerFilePicker(".md")}
+                        style={styles.uploadBtn}
+                    >
+                        Load .md
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => triggerFilePicker(".json")}
+                        style={styles.uploadBtn}
+                    >
+                        Load .json
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => triggerFilePicker(".xlsx")}
+                        style={styles.uploadBtnPrimary}
+                    >
+                        Load .xlsx
+                    </button>
                 </div>
             </div>
+
+            {loadedFileName && (
+                <div style={styles.loadedBanner}>
+                    <span>
+                        Loaded file: <strong>{loadedFileName}</strong>
+                        {uploadedXlsxFile
+                            ? ` (${(uploadedXlsxFile.size / 1024).toFixed(1)} KB, multipart upload)`
+                            : ""}
+                    </span>
+                    {uploadedXlsxFile && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setUploadedXlsxFile(null);
+                                setLoadedFileName(null);
+                                setNhpStageLabel("Cleared .xlsx file; using JSON / sample fallback");
+                            }}
+                            style={styles.clearBtn}
+                        >
+                            Clear .xlsx
+                        </button>
+                    )}
+                </div>
+            )}
 
             <div style={styles.modeSwitchRow}>
                 <span style={styles.modeLabel}>Record Kind / Ingestion Target:</span>
@@ -505,7 +645,7 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                 </>
             ) : (
                 <>
-                    <div style={styles.grid2}>
+                    <div style={styles.grid3}>
                         <label style={styles.label}>
                             Record Kind Tag
                             <input
@@ -515,7 +655,16 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                             />
                         </label>
                         <label style={styles.label}>
-                            Sample JSON Fallback Path (if JSON box cleared)
+                            Excel Sheet Name (.xlsx)
+                            <input
+                                style={styles.input}
+                                value={xlsxSheetName}
+                                onChange={(e) => setXlsxSheetName(e.target.value)}
+                                placeholder="NHP Price List"
+                            />
+                        </label>
+                        <label style={styles.label}>
+                            Sample JSON Fallback Path
                             <input
                                 style={styles.input}
                                 value={sampleFilePath}
@@ -525,9 +674,9 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                     </div>
 
                     <label style={styles.label}>
-                        NHP Product Catalogue JSON Payload (SKU, Model, Specs, Datasheet URL/Text)
+                        NHP Product Catalogue JSON Payload (used when no .xlsx file is attached)
                         <textarea
-                            rows={9}
+                            rows={8}
                             style={styles.textarea}
                             value={nhpJsonText}
                             onChange={(e) => setNhpJsonText(e.target.value)}
@@ -575,6 +724,8 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                         ? "Processing..."
                         : mode === "RAG_DOC"
                         ? "Trigger Celery Data Prep Job"
+                        : uploadedXlsxFile
+                        ? `Ingest Excel (${uploadedXlsxFile.name})`
                         : "Ingest NHP Products (NHP_PRODUCT)"}
                 </button>
                 {mode === "NHP_PRODUCT" && (
@@ -583,6 +734,8 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                         onClick={() => {
                             runSeqRef.current += 1;
                             setSubmitting(false);
+                            setUploadedXlsxFile(null);
+                            setLoadedFileName(null);
                             setNhpJsonText(SAMPLE_NHP_JSON);
                             setNhpPhase("IDLE");
                             setNhpPercent(0);
@@ -617,14 +770,59 @@ const styles: Record<string, React.CSSProperties> = {
         display: "flex",
         justifyContent: "space-between",
         alignItems: "flex-start",
+        flexWrap: "wrap",
         gap: 12,
     },
     headerActions: {
         display: "flex",
-        gap: 8,
+        gap: 6,
+        flexWrap: "wrap",
     },
     title: { margin: 0, fontSize: 18, color: "#0f172a" },
     subtitle: { margin: "4px 0 0", fontSize: 13, color: "#475569" },
+    uploadBtn: {
+        background: "#f1f5f9",
+        color: "#0f172a",
+        border: "1px solid #cbd5e1",
+        borderRadius: 6,
+        padding: "7px 11px",
+        fontSize: 12.5,
+        fontWeight: 600,
+        cursor: "pointer",
+        whiteSpace: "nowrap",
+    },
+    uploadBtnPrimary: {
+        background: "#eff6ff",
+        color: "#1d4ed8",
+        border: "1px solid #93c5fd",
+        borderRadius: 6,
+        padding: "7px 11px",
+        fontSize: 12.5,
+        fontWeight: 600,
+        cursor: "pointer",
+        whiteSpace: "nowrap",
+    },
+    loadedBanner: {
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        padding: "8px 12px",
+        borderRadius: 6,
+        background: "#f0fdf4",
+        border: "1px solid #bbf7d0",
+        fontSize: 12.5,
+        color: "#166534",
+    },
+    clearBtn: {
+        background: "#ffffff",
+        color: "#991b1b",
+        border: "1px solid #fca5a5",
+        borderRadius: 4,
+        padding: "3px 8px",
+        fontSize: 12,
+        fontWeight: 600,
+        cursor: "pointer",
+    },
     modeSwitchRow: {
         display: "flex",
         flexWrap: "wrap",
@@ -661,16 +859,6 @@ const styles: Record<string, React.CSSProperties> = {
         background: "#ffffff",
         color: "#334155",
         border: "1px solid #cbd5e1",
-    },
-    uploadBtn: {
-        background: "#f1f5f9",
-        color: "#0f172a",
-        border: "1px solid #cbd5e1",
-        borderRadius: 6,
-        padding: "8px 12px",
-        fontSize: 13,
-        cursor: "pointer",
-        whiteSpace: "nowrap",
     },
     grid2: {
         display: "grid",

@@ -3,7 +3,13 @@ import re
 from typing import Any, Dict, List, Optional
 from pypdf import PdfReader
 
-from app.models.product import MountingType, ProductChunk, ProductRecord, TechnicalSpec
+from app.models.product import (
+    MountingType,
+    ProductChunk,
+    ProductRecord,
+    TechnicalSpec,
+    build_record_key,
+)
 
 
 def extract_pdf_text(pdf_path: str | Path) -> str:
@@ -60,6 +66,8 @@ def extract_specs_from_text(text: str) -> TechnicalSpec:
         mounting = "DIN_RAIL"
     elif re.search(r"\bpanel[\s-]?mount\b", text, re.IGNORECASE):
         mounting = "PANEL_MOUNT"
+    elif re.search(r"\bsurface[\s-]?mount\b", text, re.IGNORECASE):
+        mounting = "SURFACE_MOUNT"
 
     voltage_raw = voltage_match.group(1).strip() if voltage_match else None
     return TechnicalSpec(
@@ -95,6 +103,40 @@ def chunk_words(text: str, chunk_size: int = 180, overlap: int = 30) -> List[str
     return chunks
 
 
+def _format_price_tiers_line(
+    new_price: Optional[float],
+    t3_price: Optional[float],
+    t2_price: Optional[float],
+    list_price: Optional[float],
+    lowest_price: Optional[float],
+    highest_price: Optional[float],
+    lowest_tier: Optional[str],
+    highest_tier: Optional[str],
+    tier_spread: Optional[float],
+) -> str:
+    parts: List[str] = []
+    if new_price is not None:
+        parts.append(f"New Price: {new_price:,.2f}")
+    if t3_price is not None:
+        parts.append(f"T3: {t3_price:,.2f}")
+    if t2_price is not None:
+        parts.append(f"T2: {t2_price:,.2f}")
+    if list_price is not None:
+        parts.append(f"List Price: {list_price:,.2f}")
+
+    if not parts:
+        return "Price Tiers: N/A"
+
+    summary = " | ".join(parts)
+    if lowest_price is not None and highest_price is not None:
+        summary += (
+            f" (Lowest: {lowest_tier or 'N/A'} {lowest_price:,.2f}, "
+            f"Highest: {highest_tier or 'N/A'} {highest_price:,.2f}, "
+            f"Spread: {(tier_spread or 0.0):,.2f})"
+        )
+    return summary
+
+
 def build_product_chunks(
     product: ProductRecord,
     chunk_size: int = 180,
@@ -123,6 +165,25 @@ def build_product_chunks(
     else:
         merged_specs.mounting = normalize_mounting(merged_specs.mounting)
 
+    record_key = product.record_key or build_record_key(
+        sku=product.sku,
+        brand=product.brand,
+        supplier=product.supplier,
+        variant_index=product.variant_index,
+    )
+    tiers = product.get_price_tiers()
+    price_line = _format_price_tiers_line(
+        new_price=tiers.new_price,
+        t3_price=tiers.t3_price,
+        t2_price=tiers.t2_price,
+        list_price=tiers.list_price,
+        lowest_price=tiers.lowest_price,
+        highest_price=tiers.highest_price,
+        lowest_tier=tiers.lowest_tier,
+        highest_tier=tiers.highest_tier,
+        tier_spread=tiers.tier_spread,
+    )
+
     spec_summary = (
         f"Product: {product.name} | SKU: {product.sku} | Model: {product.model_number} | "
         f"Brand: {product.brand} | Supplier: {product.supplier} | "
@@ -131,7 +192,8 @@ def build_product_chunks(
         f"Phases: {merged_specs.phases if merged_specs.phases is not None else 'N/A'} | "
         f"Breaking: {merged_specs.breaking_ka if merged_specs.breaking_ka is not None else 'N/A'}kA | "
         f"IP: {merged_specs.ip_rating or 'N/A'} | "
-        f"Mounting: {merged_specs.mounting or 'N/A'}"
+        f"Mounting: {merged_specs.mounting or 'N/A'} | "
+        f"{price_line}"
     )
     full_corpus = "\n".join(
         part for part in [spec_summary, product.description, product.datasheet_text] if part
@@ -139,7 +201,8 @@ def build_product_chunks(
     pieces = chunk_words(full_corpus, chunk_size=chunk_size, overlap=overlap)
 
     base_metadata: Dict[str, Any] = {
-        "record_kind": "NHP_PRODUCT",
+        "record_kind": product.record_kind,
+        "record_key": record_key,
         "sku": product.sku,
         "model_number": product.model_number,
         "product_name": product.name,
@@ -154,12 +217,22 @@ def build_product_chunks(
         "breaking_ka": merged_specs.breaking_ka if merged_specs.breaking_ka is not None else -1.0,
         "ip_rating": merged_specs.ip_rating or "",
         "mounting": merged_specs.mounting or "",
+        "new_price": tiers.new_price if tiers.new_price is not None else -1.0,
+        "t3_price": tiers.t3_price if tiers.t3_price is not None else -1.0,
+        "t2_price": tiers.t2_price if tiers.t2_price is not None else -1.0,
+        "list_price": tiers.list_price if tiers.list_price is not None else -1.0,
+        "lowest_price": tiers.lowest_price if tiers.lowest_price is not None else -1.0,
+        "highest_price": tiers.highest_price if tiers.highest_price is not None else -1.0,
+        "lowest_tier": tiers.lowest_tier or "",
+        "highest_tier": tiers.highest_tier or "",
+        "tier_spread": tiers.tier_spread if tiers.tier_spread is not None else -1.0,
     }
 
     return [
         ProductChunk(
-            chunk_id=f"{product.sku}::chunk_{idx}",
-            record_kind="NHP_PRODUCT",
+            chunk_id=f"{record_key}::chunk_{idx}",
+            record_kind=product.record_kind,
+            record_key=record_key,
             sku=product.sku,
             model_number=product.model_number,
             product_name=product.name,

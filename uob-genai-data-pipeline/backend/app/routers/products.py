@@ -1,13 +1,15 @@
 import io
 import json
+import math
 import re
 import threading
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
+from openpyxl import load_workbook
 from pydantic import BaseModel, Field
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -16,9 +18,12 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 from app.models.product import (
     NHP_PRODUCT_KIND,
+    PriceTierSpec,
     ProductChunk,
     ProductRecord,
     RecordKind,
+    TechnicalSpec,
+    build_record_key,
     slugify_sku,
 )
 from app.services.catalog_ingestion import build_product_chunks
@@ -113,6 +118,31 @@ def _fetch_chunks_for_sku(repo: Any, sku: str) -> List[Any]:
     return []
 
 
+def _format_price_tiers_summary(meta: Dict[str, Any]) -> str:
+    tiers = [
+        ("New Price", meta.get("new_price")),
+        ("T3", meta.get("t3_price")),
+        ("T2", meta.get("t2_price")),
+        ("List Price", meta.get("list_price")),
+    ]
+    present = [
+        (k, float(v))
+        for k, v in tiers
+        if v is not None and not (isinstance(v, float) and math.isnan(v)) and float(v) >= 0.0
+    ]
+    if not present:
+        return "-"
+
+    parts = [f"{k}: {v:,.2f}" for k, v in present]
+    low_k, low_v = min(present, key=lambda x: x[1])
+    high_k, high_v = max(present, key=lambda x: x[1])
+    spread = high_v - low_v
+    return (
+        " | ".join(parts)
+        + f" (Lowest: {low_k} {low_v:,.2f}, Highest: {high_k} {high_v:,.2f}, Spread: {spread:,.2f})"
+    )
+
+
 def _build_spec_rows(sku: str, chunks: List[Any]) -> List[Tuple[str, str]]:
     merged_meta: Dict[str, Any] = {}
     combined_texts: List[str] = []
@@ -195,6 +225,7 @@ def _build_spec_rows(sku: str, chunks: List[Any]) -> List[Tuple[str, str]]:
         ("Breaking Capacity", breaking_display),
         ("IP Rating", ip_rating or "-"),
         ("Mounting", mounting or "-"),
+        ("Price Tiers", _format_price_tiers_summary(merged_meta)),
         ("Datasheet Endpoint", f"/api/products/{sku}/datasheet.pdf"),
     ]
 
@@ -331,6 +362,176 @@ class IngestRequest(BaseModel):
     async_mode: bool = Field(default=True)
 
 
+def _clean_cell_str(val: Any, default: str = "") -> str:
+    if val is None:
+        return default
+    if isinstance(val, float) and math.isnan(val):
+        return default
+    text = str(val).strip()
+    if not text or text.lower() in ("none", "null", "nan", "nat"):
+        return default
+    return text
+
+
+def _clean_cell_float(val: Any) -> Optional[float]:
+    if val is None:
+        return None
+    if isinstance(val, bool):
+        return None
+    if isinstance(val, (int, float)):
+        fval = float(val)
+        if math.isnan(fval) or math.isinf(fval) or fval < 0.0:
+            return None
+        return fval
+    text = str(val).strip().replace("$", "").replace(",", "")
+    if not text:
+        return None
+    try:
+        fval = float(text)
+        if math.isnan(fval) or math.isinf(fval) or fval < 0.0:
+            return None
+        return fval
+    except ValueError:
+        return None
+
+
+def _parse_xlsx_records(
+    file_bytes: bytes,
+    sheet_name: str,
+    record_kind: str = NHP_PRODUCT_KIND,
+) -> List[ProductRecord]:
+    try:
+        wb = load_workbook(filename=io.BytesIO(file_bytes), read_only=True, data_only=True)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid .xlsx workbook: {exc}") from exc
+
+    try:
+        if not wb.sheetnames:
+            raise HTTPException(status_code=400, detail="Excel workbook contains no sheets")
+
+        requested_sheet = (sheet_name or "").strip()
+        target_sheet = requested_sheet if requested_sheet else wb.sheetnames[0]
+        if target_sheet not in wb.sheetnames:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Sheet '{target_sheet}' not found. Available sheets: {wb.sheetnames}",
+            )
+
+        ws = wb[target_sheet]
+        rows_iter = ws.iter_rows(values_only=True)
+        try:
+            header_row = next(rows_iter)
+        except StopIteration:
+            return []
+
+        col_map: Dict[str, int] = {}
+        for idx, cell in enumerate(header_row):
+            header_label = _clean_cell_str(cell)
+            if header_label:
+                col_map[header_label.lower()] = idx
+
+        def get_col(row_vals: Tuple[Any, ...], *candidates: str) -> Any:
+            for cand in candidates:
+                col_idx = col_map.get(cand.lower())
+                if col_idx is not None and col_idx < len(row_vals):
+                    return row_vals[col_idx]
+            return None
+
+        resolved_kind: RecordKind = (
+            "NHP_PRODUCT" if str(record_kind).upper() != "RAG_DOC" else "RAG_DOC"
+        )
+        records: List[ProductRecord] = []
+        row_counter = 0
+
+        for row_vals in rows_iter:
+            if not row_vals or all(v is None or str(v).strip() == "" for v in row_vals):
+                continue
+
+            sku = _clean_cell_str(get_col(row_vals, "SKU Number", "SKU", "sku"))
+            title_val = _clean_cell_str(get_col(row_vals, "Title", "title"))
+            name_val = _clean_cell_str(
+                get_col(row_vals, "Product Name", "Name", "name"),
+                default=title_val or sku,
+            )
+            if not sku and not name_val:
+                continue
+
+            model_number = _clean_cell_str(
+                get_col(row_vals, "Model Number", "Model", "model_number"),
+                default=sku or name_val,
+            )
+            brand = _clean_cell_str(get_col(row_vals, "Brand", "brand"), default="NHP")
+            supplier = _clean_cell_str(
+                get_col(row_vals, "Supplier", "supplier"),
+                default=brand or "NHP",
+            )
+            category = _clean_cell_str(
+                get_col(row_vals, "Category", "category"),
+                default="general",
+            )
+            status_val = _clean_cell_str(get_col(row_vals, "Status", "status"))
+            colour_val = _clean_cell_str(get_col(row_vals, "Colour", "Color", "colour"))
+            carton_qty = _clean_cell_str(get_col(row_vals, "Carton Qty", "carton_qty"))
+            barcode_val = _clean_cell_str(get_col(row_vals, "APN/Barcode", "Barcode", "barcode"))
+            description = _clean_cell_str(
+                get_col(row_vals, "Description", "description"),
+                default=title_val,
+            )
+            notes = _clean_cell_str(
+                get_col(row_vals, "Notes", "Note", "notes"),
+            )
+
+            price_tiers = PriceTierSpec(
+                new_price=_clean_cell_float(get_col(row_vals, "New Price", "new_price")),
+                t3_price=_clean_cell_float(get_col(row_vals, "T3", "T3 Price", "t3_price")),
+                t2_price=_clean_cell_float(get_col(row_vals, "T2", "T2 Price", "t2_price")),
+                list_price=_clean_cell_float(get_col(row_vals, "List Price", "list_price")),
+            ).with_computed_summary()
+
+            extra_bits = [
+                f"Status: {status_val}" if status_val else "",
+                f"Colour: {colour_val}" if colour_val else "",
+                f"Carton Qty: {carton_qty}" if carton_qty else "",
+                f"Barcode: {barcode_val}" if barcode_val else "",
+                notes,
+            ]
+            combined_notes = " | ".join(b for b in extra_bits if b)
+            datasheet_text = "\n".join(
+                p for p in [name_val, description, combined_notes] if p
+            )
+
+            effective_sku = sku or model_number
+            record_key = build_record_key(
+                sku=effective_sku,
+                brand=brand,
+                supplier=supplier,
+                variant_index=row_counter,
+            )
+
+            records.append(
+                ProductRecord(
+                    record_kind=resolved_kind,
+                    record_key=record_key,
+                    variant_index=row_counter,
+                    sku=effective_sku,
+                    model_number=model_number,
+                    name=name_val,
+                    brand=brand,
+                    supplier=supplier,
+                    category=category,
+                    description=description,
+                    datasheet_text=datasheet_text,
+                    specs=TechnicalSpec(),
+                    price_tiers=price_tiers,
+                )
+            )
+            row_counter += 1
+
+        return records
+    finally:
+        wb.close()
+
+
 def _load_records_from_request(req: IngestRequest) -> List[ProductRecord]:
     if req.products is not None:
         return req.products
@@ -426,6 +627,73 @@ def ingest_products(req: IngestRequest, background_tasks: BackgroundTasks):
             "chunks_indexed": 0,
             "collection": _product_repo.collection.name,
             "record_kind": NHP_PRODUCT_KIND,
+            "error_message": None,
+        }
+        _set_job_state(job_id, **{k: v for k, v in initial_state.items() if k != "job_id"})
+        background_tasks.add_task(_background_ingest_worker, job_id, records)
+        return {
+            "accepted": True,
+            "async_mode": True,
+            **initial_state,
+        }
+
+    result = _run_product_ingest_batch(job_id=None, records=records)
+    return {
+        "accepted": True,
+        "async_mode": False,
+        **result,
+    }
+
+
+@router.post("/ingest/upload")
+async def ingest_products_upload(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    record_kind: str = Form(NHP_PRODUCT_KIND),
+    sheet_name: str = Form("NHP Price List"),
+    async_mode: bool = Form(True),
+):
+    if _product_repo is None:
+        raise HTTPException(status_code=503, detail="Product repository not initialized")
+
+    filename = (file.filename or "").strip()
+    if not filename.lower().endswith(".xlsx"):
+        raise HTTPException(
+            status_code=400,
+            detail="Only .xlsx files are supported on /api/products/ingest/upload",
+        )
+
+    file_bytes = await file.read()
+    if not file_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded .xlsx file is empty")
+
+    records = _parse_xlsx_records(
+        file_bytes=file_bytes,
+        sheet_name=sheet_name,
+        record_kind=record_kind,
+    )
+    if not records:
+        raise HTTPException(
+            status_code=400,
+            detail=f"No valid product rows found in sheet '{sheet_name}'",
+        )
+
+    resolved_kind: RecordKind = (
+        "NHP_PRODUCT" if str(record_kind).upper() != "RAG_DOC" else "RAG_DOC"
+    )
+
+    if async_mode:
+        job_id = f"nhp-ingest-{uuid.uuid4().hex[:10]}"
+        initial_state = {
+            "job_id": job_id,
+            "status": "QUEUED",
+            "stage": f"Queued {filename} ({sheet_name})",
+            "progress_percent": 5,
+            "records_total": len(records),
+            "records_processed": 0,
+            "chunks_indexed": 0,
+            "collection": _product_repo.collection.name,
+            "record_kind": resolved_kind,
             "error_message": None,
         }
         _set_job_state(job_id, **{k: v for k, v in initial_state.items() if k != "job_id"})

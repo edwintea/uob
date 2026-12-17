@@ -1,7 +1,7 @@
 from typing import Any, Dict, List, Optional
 import chromadb
 
-from app.models.product import ProductChunk
+from app.models.product import ProductChunk, build_record_key
 
 PRODUCT_RECORD_KIND = "NHP_PRODUCT"
 
@@ -11,6 +11,19 @@ def _with_product_kind(where_filter: Optional[Dict[str, Any]] = None) -> Dict[st
     if not where_filter:
         return kind_clause
     return {"$and": [kind_clause, where_filter]}
+
+
+def _resolve_chunk_record_key(chunk: ProductChunk) -> str:
+    if chunk.record_key:
+        return chunk.record_key
+    meta_key = (chunk.metadata or {}).get("record_key")
+    if meta_key:
+        return str(meta_key)
+    return build_record_key(
+        sku=chunk.sku,
+        brand=chunk.brand,
+        supplier=chunk.supplier,
+    )
 
 
 class ProductVectorRepository:
@@ -25,35 +38,46 @@ class ProductVectorRepository:
         self.embed_fn = embed_fn
 
     def upsert_product_chunks(self, sku: str, chunks: List[ProductChunk]) -> int:
-        """Menghapus chunk NHP_PRODUCT lama milik SKU lalu memasukkan chunk terbaru secara idempoten."""
+        """
+        Menghapus chunk NHP_PRODUCT lama milik record_key terkait secara idempoten
+        tanpa menghapus entri lain yang kebetulan memiliki SKU Number yang sama.
+        """
         if not chunks:
             return 0
 
-        try:
-            self.collection.delete(
-                where={
-                    "$and": [
-                        {"sku": {"$eq": sku}},
-                        {"record_kind": {"$eq": PRODUCT_RECORD_KIND}},
-                    ]
-                }
-            )
-        except Exception:
-            # Aman diabaikan bila SKU belum pernah ada di koleksi
-            pass
+        record_keys = sorted({_resolve_chunk_record_key(c) for c in chunks})
+        for rkey in record_keys:
+            try:
+                self.collection.delete(
+                    where={
+                        "$and": [
+                            {"record_key": {"$eq": rkey}},
+                            {"record_kind": {"$eq": PRODUCT_RECORD_KIND}},
+                        ]
+                    }
+                )
+            except Exception:
+                # Aman diabaikan bila record_key belum pernah ada di koleksi
+                pass
 
         texts = [c.text for c in chunks]
         embeddings = self.embed_fn(texts)
 
+        ids: List[str] = []
         metadatas: List[Dict[str, Any]] = []
-        for chunk in chunks:
+        for idx, chunk in enumerate(chunks):
+            rkey = _resolve_chunk_record_key(chunk)
+            chunk_id = chunk.chunk_id or f"{rkey}::chunk_{idx}"
+            ids.append(chunk_id)
+
             meta = dict(chunk.metadata or {})
             meta["record_kind"] = PRODUCT_RECORD_KIND
-            meta["sku"] = chunk.sku
+            meta["record_key"] = rkey
+            meta["sku"] = chunk.sku or sku
             metadatas.append(meta)
 
         self.collection.upsert(
-            ids=[c.chunk_id for c in chunks],
+            ids=ids,
             documents=texts,
             embeddings=embeddings,
             metadatas=metadatas,
