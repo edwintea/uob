@@ -19,6 +19,11 @@ interface Props {
     onNhpIngested?: (info: NhpIngestSummary) => void;
 }
 
+const STORAGE_ACTIVE_JOB_KEY = "nhp_active_ingest_job_id";
+const POLL_INTERVAL_MS = 2000;
+const MAX_STALL_MS = 5 * 60 * 1000; // Gagal hanya jika progres stagnan 5 menit
+const MAX_TOTAL_MS = 60 * 60 * 1000; // Batas aman maksimal 60 menit untuk katalog besar
+
 const SAMPLE_DOC = `Enterprise Operations & Incident Escalation Runbook
 1. Purpose: Standardize data ingestion, validation, and exception handling across upstream operational feeds and downstream GenAI knowledge retrieval workflows.
 2. Data Contract & Reconciliation: Every batch or API payload must include source_system, domain tag, timestamp, and expected record count. Any mismatch above 5% flags a reconciliation warning for operational review.
@@ -122,6 +127,13 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
     const [nhpPercent, setNhpPercent] = useState(0);
     const [nhpStageLabel, setNhpStageLabel] = useState("Ready to ingest NHP catalogue");
     const [nhpSummary, setNhpSummary] = useState<NhpIngestSummary | null>(null);
+    const [activeJobId, setActiveJobId] = useState<string | null>(() => {
+        try {
+            return localStorage.getItem(STORAGE_ACTIVE_JOB_KEY);
+        } catch {
+            return null;
+        }
+    });
 
     const [submitting, setSubmitting] = useState(false);
     const [feedback, setFeedback] = useState<string | null>(null);
@@ -131,14 +143,29 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
     const pendingExtRef = useRef<LoadTargetExt | null>(null);
     const mountedRef = useRef(true);
     const runSeqRef = useRef(0);
+    const stopPollingRef = useRef(false);
 
     useEffect(() => {
         mountedRef.current = true;
         return () => {
             mountedRef.current = false;
             runSeqRef.current += 1;
+            stopPollingRef.current = true;
         };
     }, []);
+
+    const setPersistedJobId = (jobId: string | null) => {
+        setActiveJobId(jobId);
+        try {
+            if (jobId) {
+                localStorage.setItem(STORAGE_ACTIVE_JOB_KEY, jobId);
+            } else {
+                localStorage.removeItem(STORAGE_ACTIVE_JOB_KEY);
+            }
+        } catch {
+            // Ignore storage errors
+        }
+    };
 
     const triggerFilePicker = (ext: LoadTargetExt) => {
         setIsError(false);
@@ -160,12 +187,22 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
     };
 
     const pollNhpIngestJob = async (jobId: string, startedAt: number, runId: number) => {
-        const maxPolls = 300; // up to ~5 minutes at 1s interval
-        for (let attempt = 0; attempt < maxPolls; attempt++) {
-            if (!mountedRef.current || runSeqRef.current !== runId) return;
+        setPersistedJobId(jobId);
+        stopPollingRef.current = false;
 
-            await sleep(1000);
-            if (!mountedRef.current || runSeqRef.current !== runId) return;
+        const pollStartedAt = Date.now();
+        let lastProgressAt = Date.now();
+        let lastSignature = "";
+
+        while (Date.now() - pollStartedAt < MAX_TOTAL_MS) {
+            if (!mountedRef.current || runSeqRef.current !== runId || stopPollingRef.current) {
+                return;
+            }
+
+            await sleep(POLL_INTERVAL_MS);
+            if (!mountedRef.current || runSeqRef.current !== runId || stopPollingRef.current) {
+                return;
+            }
 
             const pollRes = await fetch(`api/products/ingest/jobs/${encodeURIComponent(jobId)}`);
             if (!pollRes.ok) {
@@ -174,30 +211,31 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
 
             const jobData = await pollRes.json();
             const status = String(jobData.status || "RUNNING").toUpperCase();
-            const pct =
-                typeof jobData.progress_percent === "number"
-                    ? jobData.progress_percent
-                    : status === "COMPLETED"
-                    ? 100
-                    : status === "QUEUED"
-                    ? 10
-                    : 50;
-
             const processed = Number(jobData.records_processed ?? 0);
             const total = Number(jobData.records_total ?? 0);
             const chunks = Number(jobData.chunks_indexed ?? 0);
             const kind = String(jobData.record_kind || "NHP_PRODUCT");
+            const stageText = jobData.stage ? String(jobData.stage) : `Status: ${status}`;
+
+            const pct =
+                typeof jobData.progress_percent === "number"
+                    ? Math.min(100, Math.max(0, jobData.progress_percent))
+                    : total > 0
+                    ? Math.min(99, Math.round((processed / total) * 100))
+                    : status === "COMPLETED"
+                    ? 100
+                    : status === "QUEUED"
+                    ? 5
+                    : 20;
 
             if (!mountedRef.current || runSeqRef.current !== runId) return;
 
+            const elapsedSec = Math.round((Date.now() - pollStartedAt) / 1000);
             setNhpPercent(pct);
-            setNhpStageLabel(
-                jobData.stage
-                    ? `${jobData.stage} (${processed}/${total || "?"})`
-                    : `Status: ${status} (${processed}/${total || "?"})`
-            );
+            setNhpStageLabel(`${stageText} (${processed}/${total || "?"}) • ${elapsedSec}s`);
 
             if (status === "COMPLETED") {
+                setPersistedJobId(null);
                 const elapsedMs = Math.round(performance.now() - startedAt);
                 const summary: NhpIngestSummary = {
                     job_id: jobId,
@@ -220,13 +258,48 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
             }
 
             if (status === "FAILED") {
+                setPersistedJobId(null);
                 throw new Error(jobData.error_message || `NHP ingest job ${jobId} failed`);
             }
 
             setNhpPhase(status === "QUEUED" ? "QUEUED" : "RUNNING");
+
+            const signature = `${status}|${processed}|${total}|${chunks}|${pct}|${stageText}`;
+            if (signature !== lastSignature) {
+                lastSignature = signature;
+                lastProgressAt = Date.now();
+            } else if (Date.now() - lastProgressAt > MAX_STALL_MS) {
+                throw new Error(
+                    `Job ${jobId} had no progress change for 5 minutes (last: ${processed}/${total || "?"})`
+                );
+            }
         }
 
         throw new Error(`Timed out waiting for NHP ingest job ${jobId} to finish`);
+    };
+
+    const handleResumeJob = async (jobId: string) => {
+        const runId = ++runSeqRef.current;
+        setMode("NHP_PRODUCT");
+        setSubmitting(true);
+        setIsError(false);
+        setFeedback(`Reattaching to job ${jobId}...`);
+        setNhpPhase("RUNNING");
+        setNhpStageLabel(`Reattaching to ${jobId}...`);
+        try {
+            await pollNhpIngestJob(jobId, performance.now(), runId);
+        } catch (err) {
+            if (!mountedRef.current || runSeqRef.current !== runId) return;
+            const msg = err instanceof Error ? err.message : "Failed to reattach job";
+            setIsError(true);
+            setFeedback(msg);
+            setNhpPhase("FAILED");
+            setNhpStageLabel(`Failed: ${msg}`);
+        } finally {
+            if (mountedRef.current && runSeqRef.current === runId) {
+                setSubmitting(false);
+            }
+        }
     };
 
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -241,7 +314,9 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
         const allowed: LoadTargetExt[] = [".txt", ".md", ".json", ".xlsx"];
         if (!allowed.includes(ext as LoadTargetExt)) {
             setIsError(true);
-            setFeedback(`Unsupported file extension "${ext || "unknown"}". Use .txt, .md, .json, or .xlsx.`);
+            setFeedback(
+                `Unsupported file extension "${ext || "unknown"}". Use .txt, .md, .json, or .xlsx.`
+            );
             return;
         }
 
@@ -287,6 +362,7 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         const runId = ++runSeqRef.current;
+        stopPollingRef.current = false;
         setSubmitting(true);
         setFeedback(null);
         setIsError(false);
@@ -319,10 +395,10 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                 onSubmitted(data.job_id);
             } else {
                 setNhpPhase("QUEUED");
-                setNhpPercent(5);
+                setNhpPercent(3);
                 setNhpStageLabel(
                     uploadedXlsxFile
-                        ? `Uploading ${uploadedXlsxFile.name} & queuing async NHP ingest...`
+                        ? `Uploading ${uploadedXlsxFile.name} to background queue...`
                         : "Validating payload & queuing async NHP ingest..."
                 );
 
@@ -375,13 +451,21 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                 if (!mountedRef.current || runSeqRef.current !== runId) return;
 
                 if (data.job_id) {
-                    setNhpPhase(
+                    setPersistedJobId(String(data.job_id));
+                    const initialPhase =
                         String(data.status || "QUEUED").toUpperCase() === "RUNNING"
                             ? "RUNNING"
-                            : "QUEUED"
+                            : "QUEUED";
+                    const initialPct =
+                        typeof data.progress_percent === "number" ? data.progress_percent : 5;
+                    setNhpPhase(initialPhase);
+                    setNhpPercent(initialPct);
+                    setNhpStageLabel(
+                        data.stage
+                            ? String(data.stage)
+                            : `Queued job ${data.job_id}...`
                     );
-                    setNhpStageLabel(`Queued job ${data.job_id}...`);
-                    setFeedback(`Queued NHP ingest job ${data.job_id}`);
+                    setFeedback(`Job ${data.job_id} queued; background worker processing...`);
                     await pollNhpIngestJob(String(data.job_id), startedAt, runId);
                 } else {
                     const elapsedMs = Math.round(performance.now() - startedAt);
@@ -482,7 +566,7 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                     <span>
                         Loaded file: <strong>{loadedFileName}</strong>
                         {uploadedXlsxFile
-                            ? ` (${(uploadedXlsxFile.size / 1024).toFixed(1)} KB, multipart upload)`
+                            ? ` (${(uploadedXlsxFile.size / 1024).toFixed(1)} KB, background upload)`
                             : ""}
                     </span>
                     {uploadedXlsxFile && (
@@ -498,6 +582,30 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                             Clear .xlsx
                         </button>
                     )}
+                </div>
+            )}
+
+            {activeJobId && !submitting && mode === "NHP_PRODUCT" && (
+                <div style={styles.resumeBanner}>
+                    <span>
+                        Last tracked background job: <strong>{activeJobId}</strong>
+                    </span>
+                    <div style={{ display: "flex", gap: 8 }}>
+                        <button
+                            type="button"
+                            onClick={() => handleResumeJob(activeJobId)}
+                            style={styles.secondaryBtn}
+                        >
+                            Track Job
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setPersistedJobId(null)}
+                            style={styles.clearBtn}
+                        >
+                            Dismiss
+                        </button>
+                    </div>
                 </div>
             )}
 
@@ -704,13 +812,23 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                         {nhpSummary && (
                             <div style={styles.summaryStrip}>
                                 {nhpSummary.job_id && (
-                                    <span>Job: <strong>{nhpSummary.job_id}</strong></span>
+                                    <span>
+                                        Job: <strong>{nhpSummary.job_id}</strong>
+                                    </span>
                                 )}
-                                <span>Products: <strong>{nhpSummary.products_processed}</strong></span>
-                                <span>Chunks: <strong>{nhpSummary.chunks_indexed}</strong></span>
-                                <span>Kind: <strong>{nhpSummary.record_kind}</strong></span>
+                                <span>
+                                    Products: <strong>{nhpSummary.products_processed}</strong>
+                                </span>
+                                <span>
+                                    Chunks: <strong>{nhpSummary.chunks_indexed}</strong>
+                                </span>
+                                <span>
+                                    Kind: <strong>{nhpSummary.record_kind}</strong>
+                                </span>
                                 {typeof nhpSummary.elapsed_ms === "number" && (
-                                    <span>Duration: <strong>{nhpSummary.elapsed_ms} ms</strong></span>
+                                    <span>
+                                        Duration: <strong>{nhpSummary.elapsed_ms} ms</strong>
+                                    </span>
                                 )}
                             </div>
                         )}
@@ -728,10 +846,30 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                         ? `Ingest Excel (${uploadedXlsxFile.name})`
                         : "Ingest NHP Products (NHP_PRODUCT)"}
                 </button>
-                {mode === "NHP_PRODUCT" && (
+
+                {submitting && mode === "NHP_PRODUCT" && (
                     <button
                         type="button"
                         onClick={() => {
+                            stopPollingRef.current = true;
+                            runSeqRef.current += 1;
+                            setSubmitting(false);
+                            setIsError(false);
+                            setFeedback(
+                                "Stopped UI polling; background job continues running on server."
+                            );
+                        }}
+                        style={styles.secondaryBtn}
+                    >
+                        Stop Polling (Keep Job)
+                    </button>
+                )}
+
+                {mode === "NHP_PRODUCT" && !submitting && (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            stopPollingRef.current = true;
                             runSeqRef.current += 1;
                             setSubmitting(false);
                             setUploadedXlsxFile(null);
@@ -743,15 +881,23 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                         }}
                         style={styles.secondaryBtn}
                     >
-                        Reset Sample JSON
+                        Reset Sample
                     </button>
                 )}
-                {feedback && (
-                    <span style={{ ...styles.feedback, color: isError ? "#b91c1c" : "#0f766e" }}>
-                        {feedback}
-                    </span>
-                )}
             </div>
+
+            {feedback && (
+                <div
+                    style={{
+                        ...styles.feedback,
+                        color: isError ? "#991b1b" : "#166534",
+                        background: isError ? "#fef2f2" : "#f0fdf4",
+                        borderColor: isError ? "#fecaca" : "#bbf7d0",
+                    }}
+                >
+                    {feedback}
+                </div>
+            )}
         </form>
     );
 };
@@ -760,78 +906,94 @@ const styles: Record<string, React.CSSProperties> = {
     card: {
         background: "#ffffff",
         border: "1px solid #e2e8f0",
-        borderRadius: 10,
+        borderRadius: 12,
         padding: 20,
         display: "flex",
         flexDirection: "column",
         gap: 14,
+        boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
     },
     headerRow: {
         display: "flex",
         justifyContent: "space-between",
         alignItems: "flex-start",
-        flexWrap: "wrap",
         gap: 12,
+        flexWrap: "wrap",
+    },
+    title: {
+        margin: 0,
+        fontSize: 18,
+        fontWeight: 700,
+        color: "#0f172a",
+    },
+    subtitle: {
+        margin: "4px 0 0",
+        fontSize: 13,
+        color: "#64748b",
     },
     headerActions: {
         display: "flex",
-        gap: 6,
+        gap: 8,
         flexWrap: "wrap",
     },
-    title: { margin: 0, fontSize: 18, color: "#0f172a" },
-    subtitle: { margin: "4px 0 0", fontSize: 13, color: "#475569" },
     uploadBtn: {
-        background: "#f1f5f9",
-        color: "#0f172a",
-        border: "1px solid #cbd5e1",
-        borderRadius: 6,
         padding: "7px 11px",
-        fontSize: 12.5,
+        borderRadius: 8,
+        border: "1px solid #cbd5e1",
+        background: "#ffffff",
+        color: "#334155",
+        fontSize: 12,
         fontWeight: 600,
         cursor: "pointer",
-        whiteSpace: "nowrap",
     },
     uploadBtnPrimary: {
+        padding: "7px 11px",
+        borderRadius: 8,
+        border: "1px solid #1d4ed8",
         background: "#eff6ff",
         color: "#1d4ed8",
-        border: "1px solid #93c5fd",
-        borderRadius: 6,
-        padding: "7px 11px",
-        fontSize: 12.5,
+        fontSize: 12,
         fontWeight: 600,
         cursor: "pointer",
-        whiteSpace: "nowrap",
     },
     loadedBanner: {
         display: "flex",
         justifyContent: "space-between",
         alignItems: "center",
         padding: "8px 12px",
-        borderRadius: 6,
-        background: "#f0fdf4",
-        border: "1px solid #bbf7d0",
-        fontSize: 12.5,
-        color: "#166534",
+        borderRadius: 8,
+        background: "#f8fafc",
+        border: "1px solid #e2e8f0",
+        fontSize: 13,
+        color: "#334155",
+    },
+    resumeBanner: {
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        padding: "8px 12px",
+        borderRadius: 8,
+        background: "#eff6ff",
+        border: "1px solid #bfdbfe",
+        fontSize: 13,
+        color: "#1e3a8a",
+        gap: 8,
+        flexWrap: "wrap",
     },
     clearBtn: {
+        padding: "4px 9px",
+        borderRadius: 6,
+        border: "1px solid #cbd5e1",
         background: "#ffffff",
-        color: "#991b1b",
-        border: "1px solid #fca5a5",
-        borderRadius: 4,
-        padding: "3px 8px",
+        color: "#475569",
         fontSize: 12,
-        fontWeight: 600,
         cursor: "pointer",
     },
     modeSwitchRow: {
         display: "flex",
-        flexWrap: "wrap",
         alignItems: "center",
         gap: 10,
-        padding: "10px 12px",
-        background: "#f8fafc",
-        border: "1px solid #e2e8f0",
-        borderRadius: 8,
+        flexWrap: "wrap",
     },
     modeLabel: {
         fontSize: 13,
@@ -844,21 +1006,21 @@ const styles: Record<string, React.CSSProperties> = {
         flexWrap: "wrap",
     },
     modeBtn: {
-        borderRadius: 6,
-        padding: "6px 12px",
-        fontSize: 13,
+        padding: "7px 12px",
+        borderRadius: 8,
+        fontSize: 12,
         fontWeight: 600,
         cursor: "pointer",
     },
     modeBtnActive: {
+        border: "1px solid #0f172a",
         background: "#0f172a",
         color: "#ffffff",
-        border: "1px solid #0f172a",
     },
     modeBtnInactive: {
-        background: "#ffffff",
-        color: "#334155",
         border: "1px solid #cbd5e1",
+        background: "#f8fafc",
+        color: "#334155",
     },
     grid2: {
         display: "grid",
@@ -874,92 +1036,102 @@ const styles: Record<string, React.CSSProperties> = {
         display: "flex",
         flexDirection: "column",
         gap: 6,
-        fontSize: 13,
+        fontSize: 12,
         fontWeight: 600,
         color: "#334155",
     },
     input: {
         padding: "8px 10px",
-        borderRadius: 6,
+        borderRadius: 8,
         border: "1px solid #cbd5e1",
-        fontSize: 14,
+        fontSize: 13,
         color: "#0f172a",
-        background: "#fff",
+        background: "#ffffff",
     },
     textarea: {
         padding: "10px 12px",
-        borderRadius: 6,
+        borderRadius: 8,
         border: "1px solid #cbd5e1",
-        fontSize: 13,
-        fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+        fontSize: 12,
+        fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
         color: "#0f172a",
-        background: "#f8fafc",
+        background: "#ffffff",
     },
     progressBox: {
-        background: "#f8fafc",
         border: "1px solid #e2e8f0",
-        borderRadius: 8,
-        padding: "12px 14px",
+        borderRadius: 10,
+        padding: 12,
+        background: "#f8fafc",
         display: "flex",
         flexDirection: "column",
-        gap: 6,
+        gap: 8,
     },
     progressTop: {
         display: "flex",
         justifyContent: "space-between",
         alignItems: "center",
         fontSize: 13,
-        fontWeight: 700,
+        fontWeight: 600,
+    },
+    progressTitle: {
         color: "#0f172a",
     },
-    progressTitle: { fontSize: 13, fontWeight: 700, color: "#0f172a" },
-    progressPct: { fontSize: 13, fontWeight: 700 },
+    progressPct: {
+        fontWeight: 700,
+    },
     progressTrack: {
         width: "100%",
         height: 8,
-        background: "#e2e8f0",
         borderRadius: 999,
+        background: "#e2e8f0",
         overflow: "hidden",
     },
     progressFill: {
         height: "100%",
-        borderRadius: 999,
-        transition: "width 0.25s ease, background-color 0.2s ease",
+        transition: "width 0.25s ease",
     },
-    progressStage: { fontSize: 12, color: "#475569" },
+    progressStage: {
+        fontSize: 12,
+        color: "#475569",
+    },
     summaryStrip: {
         display: "flex",
-        flexWrap: "wrap",
         gap: 14,
+        flexWrap: "wrap",
         fontSize: 12,
-        color: "#0f172a",
+        color: "#1e293b",
         paddingTop: 4,
     },
     footerRow: {
         display: "flex",
+        gap: 10,
         alignItems: "center",
-        gap: 12,
         flexWrap: "wrap",
     },
     primaryBtn: {
-        background: "#1d4ed8",
-        color: "#ffffff",
-        border: "none",
-        borderRadius: 6,
         padding: "10px 16px",
-        fontSize: 14,
-        fontWeight: 600,
-        cursor: "pointer",
-    },
-    secondaryBtn: {
-        background: "#f1f5f9",
-        color: "#0f172a",
-        border: "1px solid #cbd5e1",
-        borderRadius: 6,
-        padding: "10px 14px",
+        borderRadius: 8,
+        border: "none",
+        background: "#2563eb",
+        color: "#ffffff",
         fontSize: 13,
         fontWeight: 600,
         cursor: "pointer",
     },
-    feedback: { fontSize: 13, fontWeight: 500 },
+    secondaryBtn: {
+        padding: "9px 14px",
+        borderRadius: 8,
+        border: "1px solid #cbd5e1",
+        background: "#ffffff",
+        color: "#334155",
+        fontSize: 13,
+        fontWeight: 600,
+        cursor: "pointer",
+    },
+    feedback: {
+        padding: "10px 12px",
+        borderRadius: 8,
+        border: "1px solid",
+        fontSize: 13,
+    },
 };

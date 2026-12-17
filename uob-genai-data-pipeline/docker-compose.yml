@@ -24,8 +24,11 @@ services:
       CELERY_RESULT_BACKEND: redis://redis:6379/1
       PIPELINE_DATA_DIR: /app/data
       CHROMA_PERSIST_DIR: /app/data/chroma
+      NHP_UPLOAD_TEMP_DIR: /app/data/nhp_ingest_uploads
+      NHP_PRODUCT_KIND: NHP_PRODUCT
       OLLAMA_BASE_URL: http://host.docker.internal:11434
       EMBED_MODEL: nomic-embed-text
+      ANONYMIZED_TELEMETRY: "false"
       CORS_ALLOW_ORIGINS: "http://38.101.58.62:20144,http://38.101.58.62,http://localhost:5173,http://127.0.0.1:5173"
     volumes:
       - ./backend/data:/app/data
@@ -62,6 +65,8 @@ services:
       CELERY_RESULT_BACKEND: redis://redis:6379/1
       PIPELINE_DATA_DIR: /app/data
       CHROMA_PERSIST_DIR: /app/data/chroma
+      NHP_UPLOAD_TEMP_DIR: /app/data/nhp_ingest_uploads
+      NHP_PRODUCT_KIND: NHP_PRODUCT
       OLLAMA_BASE_URL: http://host.docker.internal:11434
       EMBED_MODEL: nomic-embed-text
       ANONYMIZED_TELEMETRY: "false"

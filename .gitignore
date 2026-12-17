@@ -155,3 +155,9 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+uob-genai-data-pipeline/backend/data/chroma/
+
+# Runtime data, vector DB & uploads
+uob-genai-data-pipeline/backend/data/chroma/
+uob-genai-data-pipeline/backend/data/nhp_ingest_uploads/
+uob-genai-data-pipeline/backend/data/pipeline_state.json

@@ -1,15 +1,14 @@
 import io
 import json
 import math
+import os
 import re
-import threading
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
-from openpyxl import load_workbook
 from pydantic import BaseModel, Field
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -18,26 +17,22 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 from app.models.product import (
     NHP_PRODUCT_KIND,
-    PriceTierSpec,
-    ProductChunk,
     ProductRecord,
     RecordKind,
-    TechnicalSpec,
-    build_record_key,
     slugify_sku,
 )
+from app.repositories.state_store import get_job, upsert_job
 from app.services.catalog_ingestion import build_product_chunks
+from app.services.nhp_xlsx_parser import parse_xlsx_path_records, resolve_record_kind
 from app.services.product_search import ProductSearchService
 
 router = APIRouter(prefix="/api/products", tags=["products"])
 
-# Initialized at app startup/wiring so repository & search service are reused across requests
 _search_service: Optional[ProductSearchService] = None
 _product_repo = None
 
-# In-memory job tracker for asynchronous product ingestion
-_INGEST_JOBS: Dict[str, Dict[str, Any]] = {}
-_JOBS_LOCK = threading.Lock()
+UPLOAD_CHUNK_BYTES = 1024 * 1024  # 1 MB stream chunk
+UPLOAD_TEMP_DIR = Path(os.getenv("NHP_UPLOAD_TEMP_DIR", "/app/data/nhp_ingest_uploads"))
 
 
 def configure_product_router(repo, search_service: ProductSearchService) -> None:
@@ -46,34 +41,21 @@ def configure_product_router(repo, search_service: ProductSearchService) -> None
     _search_service = search_service
 
 
+def _get_product_repo():
+    return _product_repo
+
+
 def _set_job_state(job_id: str, **updates: Any) -> None:
-    filtered_updates = {k: v for k, v in updates.items() if k != "job_id"}
-    with _JOBS_LOCK:
-        current = _INGEST_JOBS.get(job_id, {"job_id": job_id})
-        current.update(filtered_updates)
-        current["job_id"] = job_id
-        _INGEST_JOBS[job_id] = current
+    resolved_job_id = str(updates.get("job_id") or job_id)
+    existing = get_job(resolved_job_id) or {"job_id": resolved_job_id}
+    clean_updates = {k: v for k, v in updates.items() if k != "job_id"}
+    merged = {**existing, **clean_updates, "job_id": resolved_job_id}
+    upsert_job(resolved_job_id, merged)
 
 
 def _get_job_state(job_id: str) -> Optional[Dict[str, Any]]:
-    with _JOBS_LOCK:
-        job = _INGEST_JOBS.get(job_id)
-        return dict(job) if job is not None else None
-
-
-def _resolve_record_kind(chunks: List[ProductChunk], fallback: RecordKind) -> RecordKind:
-    for chunk in chunks:
-        if isinstance(chunk, ProductChunk):
-            if chunk.record_kind:
-                return chunk.record_kind
-            meta_kind = (chunk.metadata or {}).get("record_kind")
-            if meta_kind in ("RAG_DOC", "NHP_PRODUCT"):
-                return meta_kind
-        elif isinstance(chunk, dict):
-            kind = chunk.get("record_kind") or (chunk.get("metadata") or {}).get("record_kind")
-            if kind in ("RAG_DOC", "NHP_PRODUCT"):
-                return kind
-    return fallback
+    job = get_job(job_id)
+    return dict(job) if job is not None else None
 
 
 def _extract_chunk_text(chunk: Any) -> str:
@@ -362,267 +344,62 @@ class IngestRequest(BaseModel):
     async_mode: bool = Field(default=True)
 
 
-def _clean_cell_str(val: Any, default: str = "") -> str:
-    if val is None:
-        return default
-    if isinstance(val, float) and math.isnan(val):
-        return default
-    text = str(val).strip()
-    if not text or text.lower() in ("none", "null", "nan", "nat"):
-        return default
-    return text
-
-
-def _clean_cell_float(val: Any) -> Optional[float]:
-    if val is None:
-        return None
-    if isinstance(val, bool):
-        return None
-    if isinstance(val, (int, float)):
-        fval = float(val)
-        if math.isnan(fval) or math.isinf(fval) or fval < 0.0:
-            return None
-        return fval
-    text = str(val).strip().replace("$", "").replace(",", "")
-    if not text:
-        return None
-    try:
-        fval = float(text)
-        if math.isnan(fval) or math.isinf(fval) or fval < 0.0:
-            return None
-        return fval
-    except ValueError:
-        return None
-
-
-def _parse_xlsx_records(
-    file_bytes: bytes,
-    sheet_name: str,
-    record_kind: str = NHP_PRODUCT_KIND,
-) -> List[ProductRecord]:
-    try:
-        wb = load_workbook(filename=io.BytesIO(file_bytes), read_only=True, data_only=True)
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Invalid .xlsx workbook: {exc}") from exc
-
-    try:
-        if not wb.sheetnames:
-            raise HTTPException(status_code=400, detail="Excel workbook contains no sheets")
-
-        requested_sheet = (sheet_name or "").strip()
-        target_sheet = requested_sheet if requested_sheet else wb.sheetnames[0]
-        if target_sheet not in wb.sheetnames:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Sheet '{target_sheet}' not found. Available sheets: {wb.sheetnames}",
-            )
-
-        ws = wb[target_sheet]
-        rows_iter = ws.iter_rows(values_only=True)
-        try:
-            header_row = next(rows_iter)
-        except StopIteration:
-            return []
-
-        col_map: Dict[str, int] = {}
-        for idx, cell in enumerate(header_row):
-            header_label = _clean_cell_str(cell)
-            if header_label:
-                col_map[header_label.lower()] = idx
-
-        def get_col(row_vals: Tuple[Any, ...], *candidates: str) -> Any:
-            for cand in candidates:
-                col_idx = col_map.get(cand.lower())
-                if col_idx is not None and col_idx < len(row_vals):
-                    return row_vals[col_idx]
-            return None
-
-        resolved_kind: RecordKind = (
-            "NHP_PRODUCT" if str(record_kind).upper() != "RAG_DOC" else "RAG_DOC"
-        )
-        records: List[ProductRecord] = []
-        row_counter = 0
-
-        for row_vals in rows_iter:
-            if not row_vals or all(v is None or str(v).strip() == "" for v in row_vals):
-                continue
-
-            sku = _clean_cell_str(get_col(row_vals, "SKU Number", "SKU", "sku"))
-            title_val = _clean_cell_str(get_col(row_vals, "Title", "title"))
-            name_val = _clean_cell_str(
-                get_col(row_vals, "Product Name", "Name", "name"),
-                default=title_val or sku,
-            )
-            if not sku and not name_val:
-                continue
-
-            model_number = _clean_cell_str(
-                get_col(row_vals, "Model Number", "Model", "model_number"),
-                default=sku or name_val,
-            )
-            brand = _clean_cell_str(get_col(row_vals, "Brand", "brand"), default="NHP")
-            supplier = _clean_cell_str(
-                get_col(row_vals, "Supplier", "supplier"),
-                default=brand or "NHP",
-            )
-            category = _clean_cell_str(
-                get_col(row_vals, "Category", "category"),
-                default="general",
-            )
-            status_val = _clean_cell_str(get_col(row_vals, "Status", "status"))
-            colour_val = _clean_cell_str(get_col(row_vals, "Colour", "Color", "colour"))
-            carton_qty = _clean_cell_str(get_col(row_vals, "Carton Qty", "carton_qty"))
-            barcode_val = _clean_cell_str(get_col(row_vals, "APN/Barcode", "Barcode", "barcode"))
-            description = _clean_cell_str(
-                get_col(row_vals, "Description", "description"),
-                default=title_val,
-            )
-            notes = _clean_cell_str(
-                get_col(row_vals, "Notes", "Note", "notes"),
-            )
-
-            price_tiers = PriceTierSpec(
-                new_price=_clean_cell_float(get_col(row_vals, "New Price", "new_price")),
-                t3_price=_clean_cell_float(get_col(row_vals, "T3", "T3 Price", "t3_price")),
-                t2_price=_clean_cell_float(get_col(row_vals, "T2", "T2 Price", "t2_price")),
-                list_price=_clean_cell_float(get_col(row_vals, "List Price", "list_price")),
-            ).with_computed_summary()
-
-            extra_bits = [
-                f"Status: {status_val}" if status_val else "",
-                f"Colour: {colour_val}" if colour_val else "",
-                f"Carton Qty: {carton_qty}" if carton_qty else "",
-                f"Barcode: {barcode_val}" if barcode_val else "",
-                notes,
-            ]
-            combined_notes = " | ".join(b for b in extra_bits if b)
-            datasheet_text = "\n".join(
-                p for p in [name_val, description, combined_notes] if p
-            )
-
-            effective_sku = sku or model_number
-            record_key = build_record_key(
-                sku=effective_sku,
-                brand=brand,
-                supplier=supplier,
-                variant_index=row_counter,
-            )
-
-            records.append(
-                ProductRecord(
-                    record_kind=resolved_kind,
-                    record_key=record_key,
-                    variant_index=row_counter,
-                    sku=effective_sku,
-                    model_number=model_number,
-                    name=name_val,
-                    brand=brand,
-                    supplier=supplier,
-                    category=category,
-                    description=description,
-                    datasheet_text=datasheet_text,
-                    specs=TechnicalSpec(),
-                    price_tiers=price_tiers,
-                )
-            )
-            row_counter += 1
-
-        return records
-    finally:
-        wb.close()
-
-
-def _load_records_from_request(req: IngestRequest) -> List[ProductRecord]:
+def _load_raw_records_from_request(req: IngestRequest) -> List[dict]:
     if req.products is not None:
-        return req.products
+        return [rec.model_dump() for rec in req.products]
 
     path = Path(req.sample_file_path)
     if not path.exists():
         raise HTTPException(status_code=404, detail=f"Sample file not found: {req.sample_file_path}")
     raw_items = json.loads(path.read_text(encoding="utf-8"))
-    return [ProductRecord(**item) for item in raw_items]
+    return [ProductRecord(**item).model_dump() for item in raw_items]
 
 
-def _run_product_ingest_batch(job_id: Optional[str], records: List[ProductRecord]) -> Dict[str, Any]:
+def _run_sync_records_ingestion(raw_records: List[dict]) -> Dict[str, Any]:
     if _product_repo is None:
         raise RuntimeError("Product repository not initialized")
 
-    total_records = len(records)
-    if job_id:
-        _set_job_state(
-            job_id,
-            status="RUNNING",
-            stage="1/2 Building chunks & normalizing specs",
-            progress_percent=10 if total_records > 0 else 100,
-            records_total=total_records,
-            records_processed=0,
-            chunks_indexed=0,
-        )
-
+    records = [ProductRecord(**item) for item in raw_records]
     total_chunks = 0
-    processed = 0
     resolved_record_kind: RecordKind = NHP_PRODUCT_KIND
 
     for rec in records:
         chunks = build_product_chunks(rec)
         if chunks:
-            resolved_record_kind = _resolve_record_kind(chunks, fallback=rec.record_kind)
+            resolved_record_kind = resolve_record_kind(chunks, fallback=rec.record_kind)
             total_chunks += _product_repo.upsert_product_chunks(rec.sku, chunks)
-        processed += 1
 
-        if job_id:
-            pct = 15 + int((processed / max(total_records, 1)) * 80)
-            _set_job_state(
-                job_id,
-                stage=f"2/2 Upserting products ({processed}/{total_records})",
-                progress_percent=min(pct, 95),
-                records_processed=processed,
-                chunks_indexed=total_chunks,
-                record_kind=resolved_record_kind,
-            )
-
-    result = {
+    return {
         "status": "COMPLETED",
-        "stage": "Completed",
+        "stage": "3/3 Completed",
         "progress_percent": 100,
-        "records_total": total_records,
-        "records_processed": total_records,
+        "records_total": len(records),
+        "records_processed": len(records),
         "chunks_indexed": total_chunks,
         "collection": _product_repo.collection.name,
         "record_kind": resolved_record_kind,
+        "error_message": None,
     }
-    if job_id:
-        _set_job_state(job_id, **result)
-    return result
-
-
-def _background_ingest_worker(job_id: str, records: List[ProductRecord]) -> None:
-    try:
-        _run_product_ingest_batch(job_id=job_id, records=records)
-    except Exception as exc:
-        _set_job_state(
-            job_id,
-            status="FAILED",
-            stage="Failed",
-            error_message=str(exc),
-        )
 
 
 @router.post("/ingest")
-def ingest_products(req: IngestRequest, background_tasks: BackgroundTasks):
+def ingest_products(req: IngestRequest):
     if _product_repo is None:
         raise HTTPException(status_code=503, detail="Product repository not initialized")
 
-    records = _load_records_from_request(req)
+    raw_records = _load_raw_records_from_request(req)
 
     if req.async_mode:
+        from app.workers.tasks import ingest_nhp_records_task
+
         job_id = f"nhp-ingest-{uuid.uuid4().hex[:10]}"
         initial_state = {
             "job_id": job_id,
+            "celery_task_id": None,
             "status": "QUEUED",
-            "stage": "Queued for background ingestion",
+            "stage": "Queued for Celery worker ingestion",
             "progress_percent": 5,
-            "records_total": len(records),
+            "records_total": len(raw_records),
             "records_processed": 0,
             "chunks_indexed": 0,
             "collection": _product_repo.collection.name,
@@ -630,14 +407,16 @@ def ingest_products(req: IngestRequest, background_tasks: BackgroundTasks):
             "error_message": None,
         }
         _set_job_state(job_id, **{k: v for k, v in initial_state.items() if k != "job_id"})
-        background_tasks.add_task(_background_ingest_worker, job_id, records)
+        async_res = ingest_nhp_records_task.delay(job_id, raw_records)
+        _set_job_state(job_id, celery_task_id=async_res.id)
         return {
             "accepted": True,
             "async_mode": True,
             **initial_state,
+            "celery_task_id": async_res.id,
         }
 
-    result = _run_product_ingest_batch(job_id=None, records=records)
+    result = _run_sync_records_ingestion(raw_records)
     return {
         "accepted": True,
         "async_mode": False,
@@ -647,7 +426,6 @@ def ingest_products(req: IngestRequest, background_tasks: BackgroundTasks):
 
 @router.post("/ingest/upload")
 async def ingest_products_upload(
-    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     record_kind: str = Form(NHP_PRODUCT_KIND),
     sheet_name: str = Form("NHP Price List"),
@@ -663,33 +441,52 @@ async def ingest_products_upload(
             detail="Only .xlsx files are supported on /api/products/ingest/upload",
         )
 
-    file_bytes = await file.read()
-    if not file_bytes:
-        raise HTTPException(status_code=400, detail="Uploaded .xlsx file is empty")
+    UPLOAD_TEMP_DIR.mkdir(parents=True, exist_ok=True)
+    job_id = f"nhp-ingest-{uuid.uuid4().hex[:10]}"
+    temp_path = UPLOAD_TEMP_DIR / f"{job_id}.xlsx"
 
-    records = _parse_xlsx_records(
-        file_bytes=file_bytes,
-        sheet_name=sheet_name,
-        record_kind=record_kind,
-    )
-    if not records:
-        raise HTTPException(
-            status_code=400,
-            detail=f"No valid product rows found in sheet '{sheet_name}'",
-        )
+    bytes_written = 0
+    try:
+        with temp_path.open("wb") as out_file:
+            while True:
+                chunk = await file.read(UPLOAD_CHUNK_BYTES)
+                if not chunk:
+                    break
+                out_file.write(chunk)
+                bytes_written += len(chunk)
+    except Exception as exc:
+        if temp_path.exists():
+            try:
+                temp_path.unlink()
+            except OSError:
+                pass
+        raise HTTPException(status_code=500, detail=f"Failed to save uploaded file: {exc}") from exc
+    finally:
+        await file.close()
+
+    if bytes_written == 0:
+        if temp_path.exists():
+            try:
+                temp_path.unlink()
+            except OSError:
+                pass
+        raise HTTPException(status_code=400, detail="Uploaded .xlsx file is empty")
 
     resolved_kind: RecordKind = (
         "NHP_PRODUCT" if str(record_kind).upper() != "RAG_DOC" else "RAG_DOC"
     )
+    resolved_sheet = (sheet_name or "").strip() or "NHP Price List"
 
     if async_mode:
-        job_id = f"nhp-ingest-{uuid.uuid4().hex[:10]}"
+        from app.workers.tasks import ingest_nhp_xlsx_task
+
         initial_state = {
             "job_id": job_id,
+            "celery_task_id": None,
             "status": "QUEUED",
-            "stage": f"Queued {filename} ({sheet_name})",
-            "progress_percent": 5,
-            "records_total": len(records),
+            "stage": f"Uploaded {filename} ({bytes_written:,} bytes); dispatched to Celery worker",
+            "progress_percent": 3,
+            "records_total": 0,
             "records_processed": 0,
             "chunks_indexed": 0,
             "collection": _product_repo.collection.name,
@@ -697,19 +494,43 @@ async def ingest_products_upload(
             "error_message": None,
         }
         _set_job_state(job_id, **{k: v for k, v in initial_state.items() if k != "job_id"})
-        background_tasks.add_task(_background_ingest_worker, job_id, records)
+        async_res = ingest_nhp_xlsx_task.delay(
+            job_id,
+            str(temp_path),
+            resolved_sheet,
+            resolved_kind,
+        )
+        _set_job_state(job_id, celery_task_id=async_res.id)
         return {
             "accepted": True,
             "async_mode": True,
             **initial_state,
+            "celery_task_id": async_res.id,
         }
 
-    result = _run_product_ingest_batch(job_id=None, records=records)
-    return {
-        "accepted": True,
-        "async_mode": False,
-        **result,
-    }
+    try:
+        records = parse_xlsx_path_records(
+            file_path=temp_path,
+            sheet_name=resolved_sheet,
+            record_kind=resolved_kind,
+        )
+        if not records:
+            raise HTTPException(
+                status_code=400,
+                detail=f"No valid product rows found in sheet '{resolved_sheet}'",
+            )
+        result = _run_sync_records_ingestion([rec.model_dump() for rec in records])
+        return {
+            "accepted": True,
+            "async_mode": False,
+            **result,
+        }
+    finally:
+        if temp_path.exists():
+            try:
+                temp_path.unlink()
+            except OSError:
+                pass
 
 
 @router.get("/ingest/jobs/{job_id}")
