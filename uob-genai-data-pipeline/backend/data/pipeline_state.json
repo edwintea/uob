@@ -539,6 +539,24 @@
       "error_message": null,
       "created_at": "2026-12-17 17:54:31",
       "updated_at": "2026-12-17 17:54:35"
+    },
+    "job-7fdd7af3": {
+      "job_id": "job-7fdd7af3",
+      "celery_task_id": "c01e0d8e-4aff-4c24-8ce8-731810a673aa",
+      "source_system": "GTO_KNOWLEDGE_HUB",
+      "target_system": "GENAI_RAG_INDEX",
+      "source_type": "POLICY_DOC",
+      "domain": "INCIDENT_RUNBOOK",
+      "document_title": "Data Integration & Incident Triage SOP v1.2",
+      "status": "COMPLETED",
+      "stage": "COMPLETED - Indexed in ChromaDB (ollama:nomic-embed-text)",
+      "records_expected": 3,
+      "records_processed": 1,
+      "dq_score": 80.0,
+      "chunks_created": 1,
+      "error_message": null,
+      "created_at": "2026-12-17 19:24:49",
+      "updated_at": "2026-12-17 19:24:59"
     }
   },
   "chunks": [
@@ -993,6 +1011,22 @@
     {
       "chunk_id": "chk-3790e657",
       "job_id": "job-e8f25afd",
+      "document_title": "Data Integration & Incident Triage SOP v1.2",
+      "domain": "INCIDENT_RUNBOOK",
+      "source_system": "GTO_KNOWLEDGE_HUB",
+      "chunk_index": 0,
+      "text": "Enterprise Operations & Incident Escalation Runbook 1. Purpose: Standardize data ingestion, validation, and exception handling across upstream operational feeds and downstream GenAI knowledge retrieval workflows. 2. Data Contract & Reconciliation: Every batch or API payload must include source_system, domain tag, timestamp, and expected record count. Any mismatch above 5% flags a reconciliation warning for operational review. 3. Incident Triage: When an upstream feed delays or fails schema validation, isolate the affected batch, preserve raw payload metadata for root cause analysis, notify application and data platform owners, and avoid partial silent writes into downstream search/RAG indexes. 4. RAG Readiness: Normalize whitespace, enrich chunks with source provenance and domain metadata, and verify chunk boundaries before indexing.",
+      "metadata": {
+        "target_system": "GENAI_RAG_INDEX",
+        "source_type": "POLICY_DOC",
+        "word_count": 114,
+        "dq_score": 80.0,
+        "rag_ready": true
+      }
+    },
+    {
+      "chunk_id": "chk-566fe0ee",
+      "job_id": "job-7fdd7af3",
       "document_title": "Data Integration & Incident Triage SOP v1.2",
       "domain": "INCIDENT_RUNBOOK",
       "source_system": "GTO_KNOWLEDGE_HUB",

@@ -15,7 +15,7 @@ class Settings:
     # Konfigurasi CORS FastAPI
     cors_allow_origins_raw: str = os.getenv(
         "CORS_ALLOW_ORIGINS",
-        "http://localhost:30080,http://127.0.0.1:30080,http://localhost:5173,http://127.0.0.1:5173",
+        "http://38.101.58.62:20144,http://localhost:30080,http://127.0.0.1:30080,http://localhost:5173,http://127.0.0.1:5173",
     )
 
     # Konfigurasi penyimpanan lokal & state JSON
@@ -37,7 +37,11 @@ class Settings:
 
     @property
     def cors_allow_origins(self) -> list[str]:
-        return [origin.strip() for origin in self.cors_allow_origins_raw.split(",") if origin.strip()]
+        return [
+            origin.strip()
+            for origin in self.cors_allow_origins_raw.split(",")
+            if origin.strip()
+        ]
 
 
 settings = Settings()
