@@ -1,10 +1,9 @@
-import json
+import hashlib
+import math
 import os
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
-from typing import Any, Callable, List, Optional
+from typing import List, Optional
 
 from celery import shared_task
 
@@ -23,126 +22,12 @@ from app.services.nhp_xlsx_parser import parse_xlsx_path_records, resolve_record
 
 NHP_INGEST_BATCH_SIZE = 250
 NHP_JOB_UPDATE_INTERVAL = 250
+NHP_LOCAL_EMBED_DIM = int(os.getenv("NHP_LOCAL_EMBED_DIM", "768"))
 
 _worker_product_repo: Optional[ProductVectorRepository] = None
 
 
-def _normalize_to_list_embeddings(raw: Any) -> List[List[float]]:
-    if isinstance(raw, tuple):
-        if len(raw) == 1 and isinstance(raw[0], (list, tuple)):
-            return [list(item) if isinstance(item, (list, tuple)) else item for item in raw[0]]
-        if raw and isinstance(raw[0], (list, tuple)):
-            first = raw[0]
-            if first and isinstance(first[0], (list, tuple)):
-                return [list(item) for item in first]
-            if first and isinstance(first[0], (int, float)):
-                return [[float(x) for x in item] for item in raw if isinstance(item, (list, tuple))]
-        return list(raw)
-    if isinstance(raw, list):
-        return [list(item) if isinstance(item, tuple) else item for item in raw]
-    return raw
-
-
-def _resolve_embed_fn(ollama_url: str, embed_model: str) -> Callable[[List[str]], List[List[float]]]:
-    raw_fn: Optional[Callable[..., Any]] = None
-
-    try:
-        from app.repositories import vector_repo as vr
-
-        for fn_name in ("get_embed_fn", "build_embed_fn", "create_embed_fn", "get_embedding_function"):
-            fn = getattr(vr, fn_name, None)
-            if callable(fn):
-                try:
-                    candidate = fn()
-                except TypeError:
-                    candidate = fn(ollama_url=ollama_url, embed_model=embed_model)
-                if callable(candidate):
-                    raw_fn = candidate
-                    break
-
-        if raw_fn is None:
-            for fn_name in ("embed_texts", "embed_documents", "get_embeddings"):
-                fn = getattr(vr, fn_name, None)
-                if callable(fn):
-                    raw_fn = fn
-                    break
-    except Exception:
-        raw_fn = None
-
-    if raw_fn is None:
-        base_url = ollama_url.rstrip("/")
-
-        def _ollama_embed_fn(texts: List[str]) -> List[List[float]]:
-            if not texts:
-                return []
-
-            payload = json.dumps({"model": embed_model, "input": texts}).encode("utf-8")
-            req = urllib.request.Request(
-                f"{base_url}/api/embed",
-                data=payload,
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            try:
-                with urllib.request.urlopen(req, timeout=60) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                    embeddings = data.get("embeddings")
-                    if isinstance(embeddings, list):
-                        return embeddings
-            except urllib.error.HTTPError as exc:
-                if exc.code != 404:
-                    raise
-
-            vectors: List[List[float]] = []
-            for item in texts:
-                single_payload = json.dumps({"model": embed_model, "prompt": item}).encode("utf-8")
-                single_req = urllib.request.Request(
-                    f"{base_url}/api/embeddings",
-                    data=single_payload,
-                    headers={"Content-Type": "application/json"},
-                    method="POST",
-                )
-                with urllib.request.urlopen(single_req, timeout=60) as resp:
-                    single_data = json.loads(resp.read().decode("utf-8"))
-                    emb = single_data.get("embedding")
-                    if not isinstance(emb, list):
-                        raise RuntimeError("Invalid embedding response from Ollama")
-                    vectors.append(emb)
-            return vectors
-
-        raw_fn = _ollama_embed_fn
-
-    def _wrapped_embed_fn(texts: List[str]) -> List[List[float]]:
-        result = raw_fn(texts)
-        return _normalize_to_list_embeddings(result)
-
-    return _wrapped_embed_fn
-
-
-def _build_worker_product_repo() -> ProductVectorRepository:
-    persist_dir = (
-        os.getenv("CHROMA_PERSIST_DIR")
-        or os.getenv("PRODUCT_CHROMA_DIR")
-        or os.path.join(os.getenv("PIPELINE_DATA_DIR", "/app/data"), "chroma")
-    )
-    ollama_url = os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434")
-    embed_model = os.getenv("EMBED_MODEL", "nomic-embed-text")
-    collection_name = os.getenv("NHP_PRODUCT_COLLECTION", "nhp_products")
-    embed_fn = _resolve_embed_fn(ollama_url=ollama_url, embed_model=embed_model)
-
-    candidates = [
-        {"persist_dir": persist_dir, "embed_fn": embed_fn, "collection_name": collection_name},
-        {"persist_dir": persist_dir, "embed_fn": embed_fn},
-    ]
-    for kwargs in candidates:
-        try:
-            return ProductVectorRepository(**kwargs)
-        except TypeError:
-            continue
-
-    return ProductVectorRepository(persist_dir, embed_fn)
-
-
+# --- Flow RAG_DOC (tidak diubah) ---
 @shared_task(bind=True, name="pipeline.ingest_and_prepare_rag")
 def ingest_and_prepare_rag(self, job_id: str, payload: dict):
     try:
@@ -227,10 +112,62 @@ def ingest_and_prepare_rag(self, job_id: str, payload: dict):
         raise
 
 
+# --- Helper & Task khusus NHP_PRODUCT (tanpa Ollama) ---
 def _persist_nhp_job(job_id: str, **updates) -> None:
     existing = get_job(job_id) or {"job_id": job_id}
     merged = {**existing, **updates, "job_id": job_id}
     upsert_job(job_id, merged)
+
+
+def _text_to_local_vector(text: str, dim: int = NHP_LOCAL_EMBED_DIM) -> List[float]:
+    if dim <= 0:
+        raise ValueError("NHP_LOCAL_EMBED_DIM must be greater than 0")
+
+    tokens = [tok.strip().lower() for tok in (text or "").split() if tok.strip()]
+    if not tokens:
+        tokens = ["<empty>"]
+
+    vec = [0.0] * dim
+    for idx, token in enumerate(tokens):
+        digest = hashlib.blake2b(f"{idx}:{token}".encode("utf-8"), digest_size=16).digest()
+        bucket = int.from_bytes(digest[:4], "little") % dim
+        sign = 1.0 if (digest[4] & 1) == 0 else -1.0
+        weight = 1.0 + (digest[5] / 255.0) * 0.25
+        vec[bucket] += sign * weight
+
+    norm = math.sqrt(sum(v * v for v in vec))
+    if norm > 0.0:
+        vec = [float(v / norm) for v in vec]
+    else:
+        vec[0] = 1.0
+    return vec
+
+
+def _local_embed_fn(texts: List[str]) -> List[List[float]]:
+    if not texts:
+        return []
+    return [_text_to_local_vector(t, dim=NHP_LOCAL_EMBED_DIM) for t in texts]
+
+
+def _build_worker_product_repo() -> ProductVectorRepository:
+    persist_dir = (
+        os.getenv("CHROMA_PERSIST_DIR")
+        or os.getenv("PRODUCT_CHROMA_DIR")
+        or os.path.join(os.getenv("PIPELINE_DATA_DIR", "/app/data"), "chroma")
+    )
+    collection_name = os.getenv("NHP_PRODUCT_COLLECTION", "nhp_products")
+
+    candidates = [
+        {"persist_dir": persist_dir, "embed_fn": _local_embed_fn, "collection_name": collection_name},
+        {"persist_dir": persist_dir, "embed_fn": _local_embed_fn},
+    ]
+    for kwargs in candidates:
+        try:
+            return ProductVectorRepository(**kwargs)
+        except TypeError:
+            continue
+
+    return ProductVectorRepository(persist_dir, _local_embed_fn)
 
 
 def _resolve_worker_product_repo() -> ProductVectorRepository:
