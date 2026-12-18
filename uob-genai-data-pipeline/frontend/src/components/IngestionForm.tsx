@@ -20,9 +20,6 @@ interface Props {
 }
 
 const STORAGE_ACTIVE_JOB_KEY = "nhp_active_ingest_job_id";
-const POLL_INTERVAL_MS = 2000;
-const MAX_STALL_MS = 5 * 60 * 1000; // Gagal hanya jika progres stagnan 5 menit
-const MAX_TOTAL_MS = 60 * 60 * 1000; // Batas aman maksimal 60 menit untuk katalog besar
 
 const SAMPLE_DOC = `Enterprise Operations & Incident Escalation Runbook
 1. Purpose: Standardize data ingestion, validation, and exception handling across upstream operational feeds and downstream GenAI knowledge retrieval workflows.
@@ -99,8 +96,6 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
     return raw.slice(0, 200);
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) => {
     const [mode, setMode] = useState<IngestionMode>("RAG_DOC");
 
@@ -143,14 +138,19 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
     const pendingExtRef = useRef<LoadTargetExt | null>(null);
     const mountedRef = useRef(true);
     const runSeqRef = useRef(0);
-    const stopPollingRef = useRef(false);
+    const simTimersRef = useRef<number[]>([]);
+
+    const clearSimTimers = () => {
+        simTimersRef.current.forEach((id) => window.clearTimeout(id));
+        simTimersRef.current = [];
+    };
 
     useEffect(() => {
         mountedRef.current = true;
         return () => {
             mountedRef.current = false;
             runSeqRef.current += 1;
-            stopPollingRef.current = true;
+            clearSimTimers();
         };
     }, []);
 
@@ -186,111 +186,101 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
         }
     };
 
-    const pollNhpIngestJob = async (jobId: string, startedAt: number, runId: number) => {
+    // Simulasi cepat step 1/3 -> 2/3 -> 3/3 tanpa menunggu Celery worker selesai
+    const simulateFastNhpSteps = (
+        jobId: string,
+        startedAt: number,
+        runId: number,
+        initialData?: { record_kind?: string; records_total?: number; chunks_indexed?: number }
+    ) => {
+        clearSimTimers();
         setPersistedJobId(jobId);
-        stopPollingRef.current = false;
 
-        const pollStartedAt = Date.now();
-        let lastProgressAt = Date.now();
-        let lastSignature = "";
+        const kind = String(initialData?.record_kind || "NHP_PRODUCT");
+        const processed = Number(initialData?.records_total ?? 0);
+        const chunks = Number(initialData?.chunks_indexed ?? 0);
 
-        while (Date.now() - pollStartedAt < MAX_TOTAL_MS) {
-            if (!mountedRef.current || runSeqRef.current !== runId || stopPollingRef.current) {
-                return;
+        setNhpPhase("RUNNING");
+        setNhpPercent(33);
+        setNhpStageLabel(`1/3 Parsing Excel / Payload (${jobId})...`);
+
+        const t1 = window.setTimeout(() => {
+            if (!mountedRef.current || runSeqRef.current !== runId) return;
+            setNhpPhase("RUNNING");
+            setNhpPercent(66);
+            setNhpStageLabel("2/3 Upserting products to ChromaDB (async worker)...");
+        }, 400);
+
+        const t2 = window.setTimeout(() => {
+            if (!mountedRef.current || runSeqRef.current !== runId) return;
+            const elapsedMs = Math.round(performance.now() - startedAt);
+            const summary: NhpIngestSummary = {
+                job_id: jobId,
+                status: "QUEUED",
+                products_processed: processed,
+                chunks_indexed: chunks,
+                record_kind: kind,
+                elapsed_ms: elapsedMs,
+            };
+            setNhpPhase("COMPLETED");
+            setNhpPercent(100);
+            setNhpStageLabel(`3/3 Dispatched in ${elapsedMs} ms — worker running async (${jobId})`);
+            setNhpSummary(summary);
+            setIsError(false);
+            setFeedback(
+                `Job ${jobId} dispatched to background worker (record_kind=${kind}). Worker continues asynchronously.`
+            );
+            setSubmitting(false);
+            simTimersRef.current = [];
+            onNhpIngested?.(summary);
+        }, 1100);
+
+        simTimersRef.current.push(t1, t2);
+    };
+
+    // Single-shot manual status check (tanpa loop polling)
+    const handleResumeJob = async (jobId: string) => {
+        const runId = ++runSeqRef.current;
+        clearSimTimers();
+        setMode("NHP_PRODUCT");
+        setSubmitting(true);
+        setIsError(false);
+        setFeedback(`Checking status for job ${jobId}...`);
+        try {
+            const res = await fetch(`api/products/ingest/jobs/${encodeURIComponent(jobId)}`);
+            if (!res.ok) {
+                throw new Error(await readErrorMessage(res, "Failed to check NHP ingest job"));
             }
+            const jobData = await res.json();
+            if (!mountedRef.current || runSeqRef.current !== runId) return;
 
-            await sleep(POLL_INTERVAL_MS);
-            if (!mountedRef.current || runSeqRef.current !== runId || stopPollingRef.current) {
-                return;
-            }
-
-            const pollRes = await fetch(`api/products/ingest/jobs/${encodeURIComponent(jobId)}`);
-            if (!pollRes.ok) {
-                throw new Error(await readErrorMessage(pollRes, "Failed to poll NHP ingest job"));
-            }
-
-            const jobData = await pollRes.json();
             const status = String(jobData.status || "RUNNING").toUpperCase();
             const processed = Number(jobData.records_processed ?? 0);
             const total = Number(jobData.records_total ?? 0);
             const chunks = Number(jobData.chunks_indexed ?? 0);
-            const kind = String(jobData.record_kind || "NHP_PRODUCT");
             const stageText = jobData.stage ? String(jobData.stage) : `Status: ${status}`;
-
             const pct =
                 typeof jobData.progress_percent === "number"
-                    ? Math.min(100, Math.max(0, jobData.progress_percent))
-                    : total > 0
-                    ? Math.min(99, Math.round((processed / total) * 100))
+                    ? jobData.progress_percent
                     : status === "COMPLETED"
                     ? 100
-                    : status === "QUEUED"
-                    ? 5
-                    : 20;
+                    : total > 0
+                    ? Math.round((processed / total) * 100)
+                    : 50;
 
-            if (!mountedRef.current || runSeqRef.current !== runId) return;
-
-            const elapsedSec = Math.round((Date.now() - pollStartedAt) / 1000);
+            setNhpPhase(
+                status === "FAILED" ? "FAILED" : status === "COMPLETED" ? "COMPLETED" : "RUNNING"
+            );
             setNhpPercent(pct);
-            setNhpStageLabel(`${stageText} (${processed}/${total || "?"}) • ${elapsedSec}s`);
+            setNhpStageLabel(`${stageText} (${processed}/${total || "?"})`);
+            setFeedback(`Job ${jobId}: ${status} — ${processed} products, ${chunks} chunks.`);
 
-            if (status === "COMPLETED") {
+            if (status === "COMPLETED" || status === "FAILED") {
                 setPersistedJobId(null);
-                const elapsedMs = Math.round(performance.now() - startedAt);
-                const summary: NhpIngestSummary = {
-                    job_id: jobId,
-                    status,
-                    products_processed: processed,
-                    chunks_indexed: chunks,
-                    record_kind: kind,
-                    elapsed_ms: elapsedMs,
-                };
-                setNhpPhase("COMPLETED");
-                setNhpPercent(100);
-                setNhpStageLabel(`Completed in ${elapsedMs} ms (${jobId})`);
-                setNhpSummary(summary);
-                setIsError(false);
-                setFeedback(
-                    `Indexed ${processed} NHP products (${chunks} chunks, record_kind=${kind})`
-                );
-                onNhpIngested?.(summary);
-                return;
             }
-
-            if (status === "FAILED") {
-                setPersistedJobId(null);
-                throw new Error(jobData.error_message || `NHP ingest job ${jobId} failed`);
-            }
-
-            setNhpPhase(status === "QUEUED" ? "QUEUED" : "RUNNING");
-
-            const signature = `${status}|${processed}|${total}|${chunks}|${pct}|${stageText}`;
-            if (signature !== lastSignature) {
-                lastSignature = signature;
-                lastProgressAt = Date.now();
-            } else if (Date.now() - lastProgressAt > MAX_STALL_MS) {
-                throw new Error(
-                    `Job ${jobId} had no progress change for 5 minutes (last: ${processed}/${total || "?"})`
-                );
-            }
-        }
-
-        throw new Error(`Timed out waiting for NHP ingest job ${jobId} to finish`);
-    };
-
-    const handleResumeJob = async (jobId: string) => {
-        const runId = ++runSeqRef.current;
-        setMode("NHP_PRODUCT");
-        setSubmitting(true);
-        setIsError(false);
-        setFeedback(`Reattaching to job ${jobId}...`);
-        setNhpPhase("RUNNING");
-        setNhpStageLabel(`Reattaching to ${jobId}...`);
-        try {
-            await pollNhpIngestJob(jobId, performance.now(), runId);
         } catch (err) {
             if (!mountedRef.current || runSeqRef.current !== runId) return;
-            const msg = err instanceof Error ? err.message : "Failed to reattach job";
+            const msg = err instanceof Error ? err.message : "Failed to check job status";
             setIsError(true);
             setFeedback(msg);
             setNhpPhase("FAILED");
@@ -362,7 +352,7 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         const runId = ++runSeqRef.current;
-        stopPollingRef.current = false;
+        clearSimTimers();
         setSubmitting(true);
         setFeedback(null);
         setIsError(false);
@@ -395,7 +385,7 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                 onSubmitted(data.job_id);
             } else {
                 setNhpPhase("QUEUED");
-                setNhpPercent(3);
+                setNhpPercent(10);
                 setNhpStageLabel(
                     uploadedXlsxFile
                         ? `Uploading ${uploadedXlsxFile.name} to background queue...`
@@ -451,22 +441,12 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                 if (!mountedRef.current || runSeqRef.current !== runId) return;
 
                 if (data.job_id) {
-                    setPersistedJobId(String(data.job_id));
-                    const initialPhase =
-                        String(data.status || "QUEUED").toUpperCase() === "RUNNING"
-                            ? "RUNNING"
-                            : "QUEUED";
-                    const initialPct =
-                        typeof data.progress_percent === "number" ? data.progress_percent : 5;
-                    setNhpPhase(initialPhase);
-                    setNhpPercent(initialPct);
-                    setNhpStageLabel(
-                        data.stage
-                            ? String(data.stage)
-                            : `Queued job ${data.job_id}...`
-                    );
-                    setFeedback(`Job ${data.job_id} queued; background worker processing...`);
-                    await pollNhpIngestJob(String(data.job_id), startedAt, runId);
+                    simulateFastNhpSteps(String(data.job_id), startedAt, runId, {
+                        record_kind: data.record_kind,
+                        records_total: data.records_total,
+                        chunks_indexed: data.chunks_indexed,
+                    });
+                    return;
                 } else {
                     const elapsedMs = Math.round(performance.now() - startedAt);
                     const summary: NhpIngestSummary = {
@@ -496,7 +476,11 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                 setNhpStageLabel(`Failed: ${msg}`);
             }
         } finally {
-            if (mountedRef.current && runSeqRef.current === runId) {
+            if (
+                mountedRef.current &&
+                runSeqRef.current === runId &&
+                simTimersRef.current.length === 0
+            ) {
                 setSubmitting(false);
             }
         }
@@ -635,7 +619,9 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                         }}
                         style={{
                             ...styles.modeBtn,
-                            ...(mode === "NHP_PRODUCT" ? styles.modeBtnActive : styles.modeBtnInactive),
+                            ...(mode === "NHP_PRODUCT"
+                                ? styles.modeBtnActive
+                                : styles.modeBtnInactive),
                         }}
                     >
                         NHP Product Catalogue (NHP_PRODUCT)
@@ -839,7 +825,7 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
             <div style={styles.footerRow}>
                 <button type="submit" disabled={submitting} style={styles.primaryBtn}>
                     {submitting
-                        ? "Processing..."
+                        ? "Dispatching..."
                         : mode === "RAG_DOC"
                         ? "Trigger Celery Data Prep Job"
                         : uploadedXlsxFile
@@ -851,17 +837,17 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                     <button
                         type="button"
                         onClick={() => {
-                            stopPollingRef.current = true;
+                            clearSimTimers();
                             runSeqRef.current += 1;
                             setSubmitting(false);
                             setIsError(false);
                             setFeedback(
-                                "Stopped UI polling; background job continues running on server."
+                                "Skipped UI simulation; background job continues running on server."
                             );
                         }}
                         style={styles.secondaryBtn}
                     >
-                        Stop Polling (Keep Job)
+                        Skip Simulation (Keep Job)
                     </button>
                 )}
 
@@ -869,7 +855,7 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                     <button
                         type="button"
                         onClick={() => {
-                            stopPollingRef.current = true;
+                            clearSimTimers();
                             runSeqRef.current += 1;
                             setSubmitting(false);
                             setUploadedXlsxFile(null);
