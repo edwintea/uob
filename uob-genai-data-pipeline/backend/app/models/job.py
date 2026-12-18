@@ -1,9 +1,40 @@
-from typing import Literal, Optional
-from pydantic import BaseModel, Field
+from datetime import datetime, timezone
+from typing import Annotated, Any, Literal, Optional
+from pydantic import BaseModel, BeforeValidator, Field
 
 SourceType = Literal["API_FEED", "SFTP_BATCH_FILE", "POLICY_DOC"]
 DomainTag = Literal["OPERATIONS_SOP", "PRODUCT_GUIDE", "INCIDENT_RUNBOOK", "TRADE_COMPLIANCE"]
 JobStatus = Literal["QUEUED", "RUNNING", "COMPLETED", "FAILED"]
+
+
+def _coerce_timestamp_str(value: Any) -> Any:
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, (int, float)):
+        num = float(value)
+        if num != num or abs(num) == float("inf"):
+            return ""
+        try:
+            dt = datetime.fromtimestamp(num, tz=timezone.utc).astimezone()
+            return dt.strftime("%Y-%m-%d %H:%M:%S")
+        except (ValueError, OSError, OverflowError):
+            return str(value)
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return ""
+        try:
+            num = float(text)
+            dt = datetime.fromtimestamp(num, tz=timezone.utc).astimezone()
+            return dt.strftime("%Y-%m-%d %H:%M:%S")
+        except (ValueError, OSError, OverflowError):
+            return text
+    return str(value)
+
+
+TimestampStr = Annotated[str, BeforeValidator(_coerce_timestamp_str)]
 
 
 class IngestRequest(BaseModel):
@@ -41,5 +72,5 @@ class JobSummary(BaseModel):
     dq_score: float
     chunks_created: int
     error_message: Optional[str] = None
-    created_at: str
-    updated_at: str
+    created_at: TimestampStr
+    updated_at: TimestampStr

@@ -5,7 +5,7 @@ import os
 import re
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
@@ -419,6 +419,7 @@ class SearchRequest(BaseModel):
     top_k: int = Field(default=5, ge=1, le=100)
     top_n: Optional[int] = Field(default=None, ge=1, le=100)
     sort_by: SearchSortBy = Field(default="match")
+    context_skus: Optional[List[str]] = Field(default=None)
 
     @model_validator(mode="after")
     def _apply_top_n_alias(self) -> "SearchRequest":
@@ -639,11 +640,29 @@ def get_product_ingest_job(job_id: str):
 def search_products(req: SearchRequest):
     if _search_service is None:
         raise HTTPException(status_code=503, detail="Product search service not initialized")
-    return _search_service.search_products(
-        query=req.query,
-        top_k=req.top_k,
-        sort_by=req.sort_by,
-    )
+
+    cleaned_context: List[str] = []
+    for raw_sku in req.context_skus or []:
+        if isinstance(raw_sku, str):
+            sku = raw_sku.strip().upper()
+            if sku and sku not in cleaned_context:
+                cleaned_context.append(sku)
+
+    context_arg = cleaned_context or None
+
+    try:
+        return _search_service.search_products(
+            query=req.query,
+            top_k=req.top_k,
+            sort_by=req.sort_by,
+            context_skus=context_arg,
+        )
+    except TypeError:
+        return _search_service.search_products(
+            query=req.query,
+            top_k=req.top_k,
+            sort_by=req.sort_by,
+        )
 
 
 @router.post("/compare")

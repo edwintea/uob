@@ -66,10 +66,36 @@ def save_state(state: dict) -> None:
             fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
 
+def _created_at_sort_key(job: dict) -> float:
+    val = job.get("created_at")
+    if isinstance(val, (int, float)):
+        return float(val)
+    if isinstance(val, str):
+        s = val.strip()
+        if not s:
+            return 0.0
+        try:
+            return float(s)
+        except ValueError:
+            pass
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M:%S.%f"):
+            try:
+                return datetime.strptime(s.replace("Z", "+00:00"), fmt).timestamp()
+            except ValueError:
+                continue
+        try:
+            return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            return 0.0
+    return 0.0
+
+
 def upsert_job(job_id: str, patch: dict) -> dict:
     state = load_state()
     existing = state["jobs"].get(job_id, {})
     existing.update(patch)
+    if "created_at" not in existing:
+        existing["created_at"] = now_iso()
     existing["updated_at"] = now_iso()
     state["jobs"][job_id] = existing
     save_state(state)
@@ -84,7 +110,7 @@ def get_job(job_id: str) -> Optional[dict]:
 def list_jobs() -> List[dict]:
     state = load_state()
     jobs = list(state["jobs"].values())
-    jobs.sort(key=lambda x: x.get("created_at", ""), reverse=True)
+    jobs.sort(key=_created_at_sort_key, reverse=True)
     return jobs
 
 
