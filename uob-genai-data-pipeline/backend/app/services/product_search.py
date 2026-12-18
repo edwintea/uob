@@ -264,11 +264,22 @@ def _has_compare_intent(query: str) -> bool:
     return any(phrase in q_padded for phrase in _COMPARE_PHRASES)
 
 
+def _normalize_context_skus(context_skus: Optional[List[str]]) -> List[str]:
+    if not context_skus:
+        return []
+    deduped: List[str] = []
+    for raw in context_skus:
+        cleaned = str(raw or "").strip().upper()
+        if cleaned and cleaned not in deduped:
+            deduped.append(cleaned)
+    return deduped
+
+
 def _extract_compare_skus(
     query: str,
     context_skus: Optional[List[str]] = None,
 ) -> Optional[Tuple[str, str]]:
-    """Extracts two SKUs for comparison queries, with optional session/UI SKU fallback."""
+    """Extracts two SKUs for comparison queries, reading context_skus as fallback."""
     if not _has_compare_intent(query):
         return None
 
@@ -289,14 +300,9 @@ def _extract_compare_skus(
     if len(skus) >= 2:
         return skus[0], skus[1]
 
-    if context_skus:
-        deduped: List[str] = []
-        for raw in context_skus:
-            cleaned = str(raw or "").strip().upper()
-            if cleaned and cleaned not in deduped:
-                deduped.append(cleaned)
-        if len(deduped) >= 2:
-            return deduped[0], deduped[1]
+    ctx = _normalize_context_skus(context_skus)
+    if len(ctx) >= 2:
+        return ctx[0], ctx[1]
 
     return None
 
@@ -608,9 +614,8 @@ class ProductSearchService:
         started = time.perf_counter()
         q_upper = query.strip().upper()
         normalized_query = " ".join(query.strip().lower().split())
-        ctx_key = ",".join(
-            sorted({str(s).strip().upper() for s in (context_skus or []) if str(s).strip()})
-        )
+        norm_context_skus = _normalize_context_skus(context_skus)
+        ctx_key = ",".join(norm_context_skus[:2])
         cache_key = (normalized_query, int(top_k), str(sort_by), ctx_key)
 
         if not bypass_cache:
@@ -621,7 +626,7 @@ class ProductSearchService:
                 return cached
 
         has_compare = _has_compare_intent(query)
-        compare_pair = _extract_compare_skus(query, context_skus=context_skus)
+        compare_pair = _extract_compare_skus(query, context_skus=norm_context_skus)
 
         if has_compare and not compare_pair:
             elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
