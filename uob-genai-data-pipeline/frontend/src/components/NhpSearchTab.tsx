@@ -294,8 +294,8 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [searchData, setSearchData] = useState<SearchResponse | null>(null);
-  const [skuA, setSkuA] = useState("NHP-MCB-32A-3P-10KA");
-  const [skuB, setSkuB] = useState("NHP-MCB-32A-3P-6KA");
+  const [skuA, setSkuA] = useState("ISOSO532PG");
+  const [skuB, setSkuB] = useState("ISOC532PG");
   const [compareState, setCompareState] = useState<CompareState | null>(null);
   const [loading, setLoading] = useState(false);
 
