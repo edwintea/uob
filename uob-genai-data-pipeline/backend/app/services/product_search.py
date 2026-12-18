@@ -12,7 +12,27 @@ SearchSortBy = Literal["match", "price_asc", "price_desc", "sku"]
 _SEARCH_CACHE_TTL_S = 60.0
 _SEARCH_CACHE_MAX_ENTRIES = 256
 _SEARCH_CACHE_LOCK = threading.Lock()
-_SEARCH_CACHE: Dict[Tuple[str, int, str], Tuple[float, Dict[str, Any]]] = {}
+_SEARCH_CACHE: Dict[Tuple[str, int, str, str], Tuple[float, Dict[str, Any]]] = {}
+
+_INTENT_KEYWORDS: Dict[str, Tuple[str, ...]] = {
+    "contactor": ("contactor", "mc", "ca7", "100-c", "100s"),
+    "breaker": ("breaker", "mccb", "mcb", "rcbo", "rcd"),
+    "relay": ("relay", "contactor relay", "700-"),
+    "switch": ("switch", "transfer switch", "isolator", "disconnect"),
+}
+
+_COMPARE_PHRASES: Tuple[str, ...] = (
+    "what is the difference between these two product models",
+    "what is the difference between",
+    "difference between these two",
+    "difference between",
+    "compare two product models",
+    "compare these two",
+    "compare models",
+    " vs ",
+    " versus ",
+    "diff ",
+)
 
 
 def invalidate_search_cache() -> None:
@@ -22,7 +42,7 @@ def invalidate_search_cache() -> None:
 
 
 def _get_cached_search(
-    cache_key: Tuple[str, int, str],
+    cache_key: Tuple[str, int, str, str],
 ) -> Optional[Dict[str, Any]]:
     now = time.monotonic()
     with _SEARCH_CACHE_LOCK:
@@ -37,7 +57,7 @@ def _get_cached_search(
 
 
 def _set_cached_search(
-    cache_key: Tuple[str, int, str],
+    cache_key: Tuple[str, int, str, str],
     payload: Dict[str, Any],
 ) -> None:
     now = time.monotonic()
@@ -236,6 +256,70 @@ def parse_query_specs(query: str) -> Dict[str, Any]:
         filters["phases"] = 1
 
     return filters
+
+
+def _has_compare_intent(query: str) -> bool:
+    """Detects comparison phrases in text search queries."""
+    q_padded = f" {' '.join(query.lower().split())} "
+    return any(phrase in q_padded for phrase in _COMPARE_PHRASES)
+
+
+def _extract_compare_skus(
+    query: str,
+    context_skus: Optional[List[str]] = None,
+) -> Optional[Tuple[str, str]]:
+    """Extracts two SKUs for comparison queries, with optional session/UI SKU fallback."""
+    if not _has_compare_intent(query):
+        return None
+
+    stop_tokens = {
+        "WHAT", "IS", "THE", "DIFFERENCE", "BETWEEN", "THESE", "TWO", "PRODUCT",
+        "MODELS", "MODEL", "COMPARE", "VERSUS", "VS", "AND", "OR", "WITH",
+        "FOR", "FROM", "NHP", "ISO", "AC", "DC", "IP56", "IP65", "IP67",
+        "DIN", "RAIL",
+    }
+    candidates = re.findall(r"\b[A-Z0-9]{5,}\b", query.upper())
+    skus: List[str] = []
+    for tok in candidates:
+        if tok in stop_tokens or tok.isdigit():
+            continue
+        if re.search(r"\d", tok) and tok not in skus:
+            skus.append(tok)
+
+    if len(skus) >= 2:
+        return skus[0], skus[1]
+
+    if context_skus:
+        deduped: List[str] = []
+        for raw in context_skus:
+            cleaned = str(raw or "").strip().upper()
+            if cleaned and cleaned not in deduped:
+                deduped.append(cleaned)
+        if len(deduped) >= 2:
+            return deduped[0], deduped[1]
+
+    return None
+
+
+def _detect_query_intents(query: str) -> List[str]:
+    q = query.lower()
+    return [
+        intent
+        for intent, kws in _INTENT_KEYWORDS.items()
+        if any(re.search(rf"\b{re.escape(kw)}\b", q) for kw in kws)
+    ]
+
+
+def _intent_mismatch_penalty(item: Dict[str, Any], intents: List[str]) -> int:
+    if not intents:
+        return 0
+    hay = f"{item.get('product_name', '')} {item.get('sku', '')}".lower()
+    matched = any(
+        kw in hay
+        for intent in intents
+        for kw in _INTENT_KEYWORDS.get(intent, ())
+    )
+    return 0 if matched else 1
 
 
 def _build_chroma_where(spec_filters: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -460,11 +544,19 @@ def _extract_sort_price(item: Dict[str, Any]) -> Optional[float]:
     return None
 
 
-def _sort_search_items(items: List[Dict[str, Any]], sort_by: SearchSortBy) -> List[Dict[str, Any]]:
-    def match_key(it: Dict[str, Any]) -> Tuple[int, int, int, float, str]:
+def _sort_search_items(
+    items: List[Dict[str, Any]],
+    sort_by: SearchSortBy,
+    query_intents: Optional[List[str]] = None,
+) -> List[Dict[str, Any]]:
+    intents = query_intents or []
+
+    def match_key(it: Dict[str, Any]) -> Tuple[int, int, int, int, int, float, str]:
         is_exact_rank = 0 if it.get("is_exact_match") else 1
         lexical_rank = 0 if it.get("_exact_lexical") else 1
         diff_count = len(it.get("differences") or [])
+        intent_penalty = _intent_mismatch_penalty(it, intents)
+        populated_neg = -int(it.get("detected_specs_count") or 0)
         dist = it.get("distance")
         dist_val = (
             float(dist)
@@ -472,19 +564,27 @@ def _sort_search_items(items: List[Dict[str, Any]], sort_by: SearchSortBy) -> Li
             else 9999.0
         )
         sku_str = str(it.get("sku") or "")
-        return (is_exact_rank, lexical_rank, diff_count, dist_val, sku_str)
+        return (
+            is_exact_rank,
+            lexical_rank,
+            diff_count,
+            intent_penalty,
+            populated_neg,
+            dist_val,
+            sku_str,
+        )
 
     if sort_by == "sku":
         return sorted(items, key=lambda it: (str(it.get("sku") or "").lower(), match_key(it)))
 
     if sort_by == "price_asc":
-        def asc_key(it: Dict[str, Any]) -> Tuple[int, float, Tuple[int, int, int, float, str]]:
+        def asc_key(it: Dict[str, Any]) -> Tuple[int, float, Tuple[int, int, int, int, int, float, str]]:
             p = _extract_sort_price(it)
             return (0 if p is not None else 1, p if p is not None else float("inf"), match_key(it))
         return sorted(items, key=asc_key)
 
     if sort_by == "price_desc":
-        def desc_key(it: Dict[str, Any]) -> Tuple[int, float, Tuple[int, int, int, float, str]]:
+        def desc_key(it: Dict[str, Any]) -> Tuple[int, float, Tuple[int, int, int, int, int, float, str]]:
             p = _extract_sort_price(it)
             return (0 if p is not None else 1, -p if p is not None else float("inf"), match_key(it))
         return sorted(items, key=desc_key)
@@ -503,11 +603,15 @@ class ProductSearchService:
         top_k: int = 5,
         sort_by: SearchSortBy = "match",
         bypass_cache: bool = False,
+        context_skus: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         started = time.perf_counter()
         q_upper = query.strip().upper()
         normalized_query = " ".join(query.strip().lower().split())
-        cache_key = (normalized_query, int(top_k), str(sort_by))
+        ctx_key = ",".join(
+            sorted({str(s).strip().upper() for s in (context_skus or []) if str(s).strip()})
+        )
+        cache_key = (normalized_query, int(top_k), str(sort_by), ctx_key)
 
         if not bypass_cache:
             cached = _get_cached_search(cache_key)
@@ -516,9 +620,99 @@ class ProductSearchService:
                 cached["cache_hit"] = True
                 return cached
 
+        has_compare = _has_compare_intent(query)
+        compare_pair = _extract_compare_skus(query, context_skus=context_skus)
+
+        if has_compare and not compare_pair:
+            elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
+            payload: Dict[str, Any] = {
+                "query": query,
+                "sort_by": sort_by,
+                "top_k": top_k,
+                "query_spec_count": 0,
+                "response_time_ms": elapsed_ms,
+                "timing_ms": {
+                    "lexical": 0.0,
+                    "vector": 0.0,
+                    "total": elapsed_ms,
+                },
+                "cache_hit": False,
+                "exact_match_found": False,
+                "fallback_broad_search": False,
+                "compare_intent": True,
+                "notice": "Please specify two product SKUs to compare (e.g., ISOSO532PG vs ISOC532PG).",
+                "compared_skus": [],
+                "comparison": [],
+                "differences_count": 0,
+                "results": [],
+            }
+            if not bypass_cache:
+                _set_cached_search(cache_key, payload)
+            return payload
+
+        if compare_pair:
+            sku_a, sku_b = compare_pair
+            t_cmp = time.perf_counter()
+            cmp_data = self.compare_models(sku_a, sku_b)
+            cmp_ms = round((time.perf_counter() - t_cmp) * 1000, 1)
+
+            cmp_results: List[Dict[str, Any]] = []
+            for sku in (sku_a, sku_b):
+                hits = _lexical_hits_from_collection(self.repo, query=sku, limit=1, allow_token_scan=False)
+                meta = (hits[0].get("metadata") if hits else {}) or {}
+                doc_text = str((hits[0].get("document") if hits else "") or "")
+                specs = _extract_specs_from_meta(meta)
+                cmp_results.append(
+                    {
+                        "product_name": meta.get("product_name", sku),
+                        "sku": sku,
+                        "model_number": meta.get("model_number", sku),
+                        "brand": meta.get("brand", ""),
+                        "supplier": meta.get("supplier", "NHP"),
+                        "specifications": specs,
+                        "detected_specs_count": _count_populated_specs(specs),
+                        "price_tiers": _extract_price_tiers_from_meta(meta, doc_text=doc_text),
+                        "datasheet_url": meta.get("datasheet_url") or f"/api/products/{sku}/datasheet.pdf",
+                        "is_exact_match": bool(hits),
+                        "matched_count": 0,
+                        "query_spec_count": 0,
+                        "differences": [],
+                        "match_explanation": f"Compared model {sku} in {sku_a} vs. {sku_b}.",
+                        "distance": 0.01 if hits else None,
+                    }
+                )
+
+            diff_rows = [r for r in cmp_data.get("comparison", []) if not r.get("same")]
+            elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
+            payload = {
+                "query": query,
+                "sort_by": sort_by,
+                "top_k": top_k,
+                "query_spec_count": 0,
+                "response_time_ms": elapsed_ms,
+                "timing_ms": {
+                    "lexical": cmp_ms,
+                    "vector": 0.0,
+                    "total": elapsed_ms,
+                },
+                "cache_hit": False,
+                "exact_match_found": all(r["is_exact_match"] for r in cmp_results),
+                "fallback_broad_search": False,
+                "compare_intent": True,
+                "notice": None,
+                "compared_skus": [sku_a, sku_b],
+                "comparison": cmp_data.get("comparison", []),
+                "differences_count": len(diff_rows),
+                "results": cmp_results,
+            }
+            if not bypass_cache:
+                _set_cached_search(cache_key, payload)
+            return payload
+
         spec_filters = parse_query_specs(query)
+        query_intents = _detect_query_intents(query)
         where_clause = _build_chroma_where(spec_filters)
-        candidate_limit = min(max(top_k, 16), 60)
+        candidate_limit = min(max(top_k, 12), 30)
 
         t_lex_start = time.perf_counter()
         lexical_hits = _lexical_hits_from_collection(
@@ -628,7 +822,11 @@ class ProductSearchService:
                 }
             )
 
-        sorted_candidates = _sort_search_items(candidates, sort_by=sort_by)
+        sorted_candidates = _sort_search_items(
+            candidates,
+            sort_by=sort_by,
+            query_intents=query_intents,
+        )
         items = [
             {k: v for k, v in item.items() if not k.startswith("_")}
             for item in sorted_candidates[:top_k]
@@ -637,7 +835,7 @@ class ProductSearchService:
         has_exact = any(item["is_exact_match"] for item in items)
         elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
 
-        payload: Dict[str, Any] = {
+        payload = {
             "query": query,
             "sort_by": sort_by,
             "top_k": top_k,
@@ -651,6 +849,7 @@ class ProductSearchService:
             "cache_hit": False,
             "exact_match_found": has_exact,
             "fallback_broad_search": fallback_used,
+            "compare_intent": False,
             "notice": (
                 None
                 if has_exact
