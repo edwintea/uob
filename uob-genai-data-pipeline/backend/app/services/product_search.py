@@ -14,6 +14,8 @@ _SEARCH_CACHE_MAX_ENTRIES = 256
 _SEARCH_CACHE_LOCK = threading.Lock()
 _SEARCH_CACHE: Dict[Tuple[str, int, str, str], Tuple[float, Dict[str, Any]]] = {}
 
+_SKU_LIKE_RE = re.compile(r"^[A-Z0-9]+(?:[._-][A-Z0-9]+)+$")
+
 _INTENT_KEYWORDS: Dict[str, Tuple[str, ...]] = {
     "contactor": ("contactor", "mc", "ca7", "100-c", "100s"),
     "breaker": ("breaker", "mccb", "mcb", "rcbo", "rcd"),
@@ -307,6 +309,15 @@ def _extract_compare_skus(
     return None
 
 
+def _looks_like_nonexistent_sku(query: str, lexical_hits: List[Dict[str, Any]]) -> bool:
+    if lexical_hits:
+        return False
+    q = query.strip().upper()
+    if len(q) < 4 or " " in q:
+        return False
+    return bool(_SKU_LIKE_RE.fullmatch(q))
+
+
 def _detect_query_intents(query: str) -> List[str]:
     q = query.lower()
     return [
@@ -485,7 +496,7 @@ def _lexical_hits_from_collection(
     if not tokens:
         return []
 
-    scan_limit = min(max(limit * 10, 200), 600)
+    scan_limit = min(max(limit * 8, 120), 400)
     try:
         got = collection.get(
             where={"record_kind": {"$eq": "NHP_PRODUCT"}},
@@ -636,11 +647,7 @@ class ProductSearchService:
                 "top_k": top_k,
                 "query_spec_count": 0,
                 "response_time_ms": elapsed_ms,
-                "timing_ms": {
-                    "lexical": 0.0,
-                    "vector": 0.0,
-                    "total": elapsed_ms,
-                },
+                "timing_ms": {"lexical": 0.0, "vector": 0.0, "total": elapsed_ms},
                 "cache_hit": False,
                 "exact_match_found": False,
                 "fallback_broad_search": False,
@@ -695,11 +702,7 @@ class ProductSearchService:
                 "top_k": top_k,
                 "query_spec_count": 0,
                 "response_time_ms": elapsed_ms,
-                "timing_ms": {
-                    "lexical": cmp_ms,
-                    "vector": 0.0,
-                    "total": elapsed_ms,
-                },
+                "timing_ms": {"lexical": cmp_ms, "vector": 0.0, "total": elapsed_ms},
                 "cache_hit": False,
                 "exact_match_found": all(r["is_exact_match"] for r in cmp_results),
                 "fallback_broad_search": False,
@@ -717,7 +720,7 @@ class ProductSearchService:
         spec_filters = parse_query_specs(query)
         query_intents = _detect_query_intents(query)
         where_clause = _build_chroma_where(spec_filters)
-        candidate_limit = min(max(top_k, 12), 30)
+        candidate_limit = min(max(top_k, 10), 16)
 
         t_lex_start = time.perf_counter()
         lexical_hits = _lexical_hits_from_collection(
@@ -727,6 +730,26 @@ class ProductSearchService:
             allow_token_scan=False,
         )
         lex_ms = round((time.perf_counter() - t_lex_start) * 1000, 1)
+
+        if not spec_filters and _looks_like_nonexistent_sku(query, lexical_hits):
+            elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
+            payload = {
+                "query": query,
+                "sort_by": sort_by,
+                "top_k": top_k,
+                "query_spec_count": 0,
+                "response_time_ms": elapsed_ms,
+                "timing_ms": {"lexical": lex_ms, "vector": 0.0, "total": elapsed_ms},
+                "cache_hit": False,
+                "exact_match_found": False,
+                "fallback_broad_search": False,
+                "compare_intent": False,
+                "notice": f"SKU '{q_upper}' was not found in the catalogue.",
+                "results": [],
+            }
+            if not bypass_cache:
+                _set_cached_search(cache_key, payload)
+            return payload
 
         first_lex_sku = (
             str((lexical_hits[0].get("metadata") or {}).get("sku") or "").strip().upper()
@@ -748,31 +771,38 @@ class ProductSearchService:
             vec_ms = 0.0
         else:
             t_vec_start = time.perf_counter()
-            raw_hits = self.repo.search(
-                query=query,
-                top_k=candidate_limit,
-                where_filter=where_clause,
-            )
             fallback_used = False
-            if not raw_hits and where_clause:
+            if where_clause:
+                raw_hits = self.repo.search(
+                    query=query,
+                    top_k=candidate_limit,
+                    where_filter=where_clause,
+                )
+                if not raw_hits:
+                    raw_hits = self.repo.search(
+                        query=query,
+                        top_k=min(top_k, 10),
+                        where_filter=None,
+                    )
+                    fallback_used = True
+            else:
                 raw_hits = self.repo.search(
                     query=query,
                     top_k=candidate_limit,
                     where_filter=None,
                 )
-                fallback_used = True
             vec_ms = round((time.perf_counter() - t_vec_start) * 1000, 1)
 
-            if len(lexical_hits) + len(raw_hits or []) < min(top_k, 10):
+            if not raw_hits and not lexical_hits:
                 t_scan_start = time.perf_counter()
                 extra_lex = _lexical_hits_from_collection(
                     self.repo,
                     query=query,
-                    limit=min(top_k, 20),
+                    limit=min(top_k, 10),
                     allow_token_scan=True,
                 )
                 lex_ms = round(lex_ms + (time.perf_counter() - t_scan_start) * 1000, 1)
-                lexical_hits = lexical_hits + extra_lex
+                lexical_hits = extra_lex
 
         combined_hits = lexical_hits + list(raw_hits or [])
 
@@ -846,11 +876,7 @@ class ProductSearchService:
             "top_k": top_k,
             "query_spec_count": len(spec_filters),
             "response_time_ms": elapsed_ms,
-            "timing_ms": {
-                "lexical": lex_ms,
-                "vector": vec_ms,
-                "total": elapsed_ms,
-            },
+            "timing_ms": {"lexical": lex_ms, "vector": vec_ms, "total": elapsed_ms},
             "cache_hit": False,
             "exact_match_found": has_exact,
             "fallback_broad_search": fallback_used,
@@ -890,82 +916,50 @@ class ProductSearchService:
                 if txt:
                     text_parts_b.append(str(txt))
 
+        doc_a = "\n".join(text_parts_a)
+        doc_b = "\n".join(text_parts_b)
+
         specs_a = _extract_specs_from_meta(meta_a)
         specs_b = _extract_specs_from_meta(meta_b)
-
-        tiers_a = _extract_price_tiers_from_meta(meta_a, doc_text=" ".join(text_parts_a)) or {}
-        tiers_b = _extract_price_tiers_from_meta(meta_b, doc_text=" ".join(text_parts_b)) or {}
-
-        val_a_map = {
-            "product_name": meta_a.get("product_name"),
-            "model_number": meta_a.get("model_number"),
-            "brand": meta_a.get("brand"),
-            "voltage": specs_a["voltage"],
-            "current_a": specs_a["current_a"],
-            "phases": specs_a["phases"],
-            "breaking_ka": specs_a["breaking_ka"],
-            "ip_rating": specs_a["ip_rating"],
-            "mounting": specs_a["mounting"],
-            "new_price": tiers_a.get("new_price"),
-            "t3_price": tiers_a.get("t3_price"),
-            "t2_price": tiers_a.get("t2_price"),
-            "list_price": tiers_a.get("list_price"),
-            "lowest_price": tiers_a.get("lowest_price"),
-            "highest_price": tiers_a.get("highest_price"),
-            "tier_spread": tiers_a.get("tier_spread"),
-            "datasheet_url": meta_a.get("datasheet_url"),
-        }
-        val_b_map = {
-            "product_name": meta_b.get("product_name"),
-            "model_number": meta_b.get("model_number"),
-            "brand": meta_b.get("brand"),
-            "voltage": specs_b["voltage"],
-            "current_a": specs_b["current_a"],
-            "phases": specs_b["phases"],
-            "breaking_ka": specs_b["breaking_ka"],
-            "ip_rating": specs_b["ip_rating"],
-            "mounting": specs_b["mounting"],
-            "new_price": tiers_b.get("new_price"),
-            "t3_price": tiers_b.get("t3_price"),
-            "t2_price": tiers_b.get("t2_price"),
-            "list_price": tiers_b.get("list_price"),
-            "lowest_price": tiers_b.get("lowest_price"),
-            "highest_price": tiers_b.get("highest_price"),
-            "tier_spread": tiers_b.get("tier_spread"),
-            "datasheet_url": meta_b.get("datasheet_url"),
-        }
+        tiers_a = _extract_price_tiers_from_meta(meta_a, doc_text=doc_a) or {}
+        tiers_b = _extract_price_tiers_from_meta(meta_b, doc_text=doc_b) or {}
 
         fields = [
-            "product_name",
-            "model_number",
-            "brand",
-            "voltage",
-            "current_a",
-            "phases",
-            "breaking_ka",
-            "ip_rating",
-            "mounting",
-            "new_price",
-            "t3_price",
-            "t2_price",
-            "list_price",
-            "lowest_price",
-            "highest_price",
-            "tier_spread",
-            "datasheet_url",
+            ("product_name", meta_a.get("product_name", sku_a), meta_b.get("product_name", sku_b)),
+            ("model_number", meta_a.get("model_number", sku_a), meta_b.get("model_number", sku_b)),
+            ("brand", meta_a.get("brand", ""), meta_b.get("brand", "")),
+            ("voltage", specs_a.get("voltage"), specs_b.get("voltage")),
+            ("current_a", specs_a.get("current_a"), specs_b.get("current_a")),
+            ("phases", specs_a.get("phases"), specs_b.get("phases")),
+            ("breaking_ka", specs_a.get("breaking_ka"), specs_b.get("breaking_ka")),
+            ("ip_rating", specs_a.get("ip_rating"), specs_b.get("ip_rating")),
+            ("mounting", specs_a.get("mounting"), specs_b.get("mounting")),
+            ("new_price", tiers_a.get("new_price"), tiers_b.get("new_price")),
+            ("t3_price", tiers_a.get("t3_price"), tiers_b.get("t3_price")),
+            ("t2_price", tiers_a.get("t2_price"), tiers_b.get("t2_price")),
+            ("list_price", tiers_a.get("list_price"), tiers_b.get("list_price")),
+            ("lowest_price", tiers_a.get("lowest_price"), tiers_b.get("lowest_price")),
+            ("highest_price", tiers_a.get("highest_price"), tiers_b.get("highest_price")),
+            ("tier_spread", tiers_a.get("tier_spread"), tiers_b.get("tier_spread")),
+            (
+                "datasheet_url",
+                meta_a.get("datasheet_url") or f"/api/products/{sku_a}/datasheet.pdf",
+                meta_b.get("datasheet_url") or f"/api/products/{sku_b}/datasheet.pdf",
+            ),
         ]
-        comparison = [
+
+        rows = [
             {
-                "attribute": field,
-                "model_a": val_a_map[field],
-                "model_b": val_b_map[field],
-                "same": val_a_map[field] == val_b_map[field],
+                "attribute": attr,
+                sku_a: val_a,
+                sku_b: val_b,
+                "same": val_a == val_b,
             }
-            for field in fields
+            for attr, val_a, val_b in fields
         ]
 
         return {
             "sku_a": sku_a,
             "sku_b": sku_b,
-            "comparison": comparison,
+            "comparison": rows,
         }
