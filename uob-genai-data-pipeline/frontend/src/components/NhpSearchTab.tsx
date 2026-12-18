@@ -299,32 +299,6 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
   const [compareState, setCompareState] = useState<CompareState | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const handleIngest = async () => {
-    setLoading(true);
-    setStatus("Ingesting sample products...");
-    try {
-      const res = await fetch(`${apiBaseUrl}/api/products/ingest`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      if (!res.ok) {
-        throw new Error(`Ingest failed (${res.status})`);
-      }
-      const data = await res.json();
-      const recordKind = data.record_kind ?? "NHP_PRODUCT";
-      setStatus(
-        `Indexed ${data.products_processed ?? data.records_processed ?? 0} NHP products (${
-          data.chunks_indexed ?? 0
-        } chunks, record_kind=${recordKind}) into ${data.collection}.`
-      );
-    } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Failed to ingest sample products.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = query.trim();
@@ -425,9 +399,6 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
         />
         <button type="submit" disabled={loading}>
           Search
-        </button>
-        <button type="button" onClick={handleIngest} disabled={loading}>
-          Load Sample
         </button>
       </form>
 
