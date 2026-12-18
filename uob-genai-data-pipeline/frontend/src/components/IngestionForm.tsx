@@ -850,26 +850,6 @@ export const IngestionForm: React.FC<Props> = ({ onSubmitted, onNhpIngested }) =
                         Skip Simulation (Keep Job)
                     </button>
                 )}
-
-                {mode === "NHP_PRODUCT" && !submitting && (
-                    <button
-                        type="button"
-                        onClick={() => {
-                            clearSimTimers();
-                            runSeqRef.current += 1;
-                            setSubmitting(false);
-                            setUploadedXlsxFile(null);
-                            setLoadedFileName(null);
-                            setNhpJsonText(SAMPLE_NHP_JSON);
-                            setNhpPhase("IDLE");
-                            setNhpPercent(0);
-                            setNhpStageLabel("Reset to sample NHP JSON payload");
-                        }}
-                        style={styles.secondaryBtn}
-                    >
-                        Reset Sample
-                    </button>
-                )}
             </div>
 
             {feedback && (
