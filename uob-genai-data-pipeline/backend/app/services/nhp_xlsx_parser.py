@@ -189,6 +189,10 @@ def parse_xlsx_path_records(
                     description=description,
                     datasheet_text=datasheet_text,
                     specs=TechnicalSpec(),
+                    new_price=price_tiers.new_price,
+                    t3_price=price_tiers.t3_price,
+                    t2_price=price_tiers.t2_price,
+                    list_price=price_tiers.list_price,
                     price_tiers=price_tiers,
                 )
             )
