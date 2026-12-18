@@ -1,9 +1,12 @@
 from contextlib import asynccontextmanager
+import hashlib
+import math
+import os
 from typing import List
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
-import ollama
 
 from app.config import settings
 from app.repositories.product_repo import ProductVectorRepository
@@ -12,21 +15,44 @@ from app.routers.products import configure_product_router
 from app.services.product_search import ProductSearchService
 
 
+def _resolve_embedding_dim() -> int:
+    for attr in ("embedding_dim", "vector_dim", "chroma_embedding_dim"):
+        val = getattr(settings, attr, None)
+        if isinstance(val, int) and val > 0:
+            return val
+    env_val = os.getenv("EMBEDDING_DIM", "").strip()
+    if env_val.isdigit() and int(env_val) > 0:
+        return int(env_val)
+    return 768
+
+
+def _local_deterministic_vector(text: str, dim: int) -> List[float]:
+    normalized_text = (text or "").strip()
+    vec: List[float] = []
+    counter = 0
+
+    while len(vec) < dim:
+        digest = hashlib.sha256(f"{counter}:{normalized_text}".encode("utf-8")).digest()
+        for offset in range(0, len(digest), 4):
+            if len(vec) >= dim:
+                break
+            chunk = int.from_bytes(digest[offset : offset + 4], "big", signed=False)
+            vec.append((chunk / 2147483647.5) - 1.0)
+        counter += 1
+
+    norm = math.sqrt(sum(val * val for val in vec))
+    if norm == 0.0:
+        return [0.0] * dim
+    return [val / norm for val in vec]
+
+
 def _build_embed_fn():
-    ollama_host = getattr(settings, "ollama_base_url", None) or getattr(
-        settings, "ollama_host", "http://ollama:11434"
-    )
-    model_name = getattr(settings, "embedding_model", "nomic-embed-text")
-    client = ollama.Client(host=ollama_host)
+    dim = _resolve_embedding_dim()
 
     def embed_fn(texts: List[str]) -> List[List[float]]:
         if not texts:
             return []
-        vectors: List[List[float]] = []
-        for text in texts:
-            resp = client.embeddings(model=model_name, prompt=text)
-            vectors.append(resp["embedding"])
-        return vectors
+        return [_local_deterministic_vector(text, dim=dim) for text in texts]
 
     return embed_fn
 
@@ -43,7 +69,6 @@ async def lifespan(app: FastAPI):
         embed_fn=embed_fn,
         collection_name="nhp_products",
     )
-    # Sesuaikan argumen __init__ ProductSearchService kamu jika berbeda (misal repo=product_repo)
     search_service = ProductSearchService(product_repo)
 
     configure_product_router(product_repo, search_service)
