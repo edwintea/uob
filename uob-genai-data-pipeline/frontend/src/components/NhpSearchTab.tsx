@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 
 export interface ProductSpec {
   voltage?: string | null;
@@ -34,14 +34,21 @@ export interface ProductSearchItem {
   price_tiers?: PriceTierInfo | null;
   datasheet_url?: string | null;
   is_exact_match: boolean;
+  matched_count?: number;
   differences: string[];
   match_explanation: string;
+  distance?: number | null;
 }
+
+export type SortOption = "match" | "price_asc" | "price_desc" | "sku";
 
 export interface SearchResponse {
   query: string;
+  sort_by?: SortOption;
+  top_k?: number;
   response_time_ms: number;
   exact_match_found: boolean;
+  fallback_broad_search?: boolean;
   notice?: string | null;
   results: ProductSearchItem[];
 }
@@ -59,6 +66,41 @@ export interface CompareState {
   rows: CompareRow[];
 }
 
+const PRICE_ATTRIBUTES = new Set([
+  "new_price",
+  "t3_price",
+  "t2_price",
+  "list_price",
+  "lowest_price",
+  "highest_price",
+  "tier_spread",
+]);
+
+const controlInputStyle: React.CSSProperties = {
+  height: 38,
+  padding: "0 12px",
+  boxSizing: "border-box",
+  border: "1px solid #cbd5e1",
+  borderRadius: 6,
+  background: "#fff",
+  fontSize: 13,
+  color: "#0f172a",
+};
+
+const secondaryButtonStyle: React.CSSProperties = {
+  height: 32,
+  padding: "0 12px",
+  boxSizing: "border-box",
+  border: "1px solid #cbd5e1",
+  borderRadius: 6,
+  background: "#fff",
+  color: "#0f172a",
+  fontSize: 12,
+  fontWeight: 500,
+  cursor: "pointer",
+  whiteSpace: "nowrap",
+};
+
 function escapeHtml(val: unknown): string {
   return String(val ?? "-")
     .replace(/&/g, "&amp;")
@@ -68,7 +110,12 @@ function escapeHtml(val: unknown): string {
 }
 
 function formatMoney(val: number | null | undefined): string | null {
-  if (val == null || Number.isNaN(Number(val)) || Number(val) < 0) {
+  if (
+    val == null ||
+    Number.isNaN(Number(val)) ||
+    !Number.isFinite(Number(val)) ||
+    Number(val) < 0
+  ) {
     return null;
   }
   return Number(val).toLocaleString(undefined, {
@@ -77,31 +124,83 @@ function formatMoney(val: number | null | undefined): string | null {
   });
 }
 
-function formatPriceTiersText(tiers?: PriceTierInfo | null): string {
-  if (!tiers) return "-";
-  const parts: string[] = [];
-  const newP = formatMoney(tiers.new_price);
-  const t3P = formatMoney(tiers.t3_price);
-  const t2P = formatMoney(tiers.t2_price);
-  const listP = formatMoney(tiers.list_price);
-  const lowP = formatMoney(tiers.lowest_price);
-  const highP = formatMoney(tiers.highest_price);
-  const spreadP = formatMoney(tiers.tier_spread);
+function getPriceTierEntries(
+  tiers?: PriceTierInfo | null
+): Array<{ label: string; value: string }> {
+  if (!tiers) return [];
+  const defs: Array<[string, number | null | undefined]> = [
+    ["New Price", tiers.new_price],
+    ["T3", tiers.t3_price],
+    ["T2", tiers.t2_price],
+    ["List Price", tiers.list_price],
+    ["Lowest", tiers.lowest_price],
+    ["Highest", tiers.highest_price],
+    ["Spread", tiers.tier_spread],
+  ];
 
-  if (newP) parts.push(`New Price: ${newP}`);
-  if (t3P) parts.push(`T3: ${t3P}`);
-  if (t2P) parts.push(`T2: ${t2P}`);
-  if (listP) parts.push(`List Price: ${listP}`);
+  return defs
+    .map(([label, raw]) => ({ label, formatted: formatMoney(raw) }))
+    .filter((entry): entry is { label: string; formatted: string } => entry.formatted !== null)
+    .map(({ label, formatted }) => ({ label, value: formatted }));
+}
 
-  if (parts.length === 0) return "-";
-
-  let summary = parts.join(" | ");
-  if (lowP && highP) {
-    summary += ` (Lowest: ${tiers.lowest_tier || "Tier"} ${lowP}, Highest: ${
-      tiers.highest_tier || "Tier"
-    } ${highP}${spreadP ? `, Spread: ${spreadP}` : ""})`;
+function getSortPrice(item: ProductSearchItem): number | null {
+  const tiers = item.price_tiers;
+  if (!tiers) return null;
+  for (const raw of [
+    tiers.new_price,
+    tiers.lowest_price,
+    tiers.t3_price,
+    tiers.t2_price,
+    tiers.list_price,
+  ]) {
+    if (
+      raw != null &&
+      !Number.isNaN(Number(raw)) &&
+      Number.isFinite(Number(raw)) &&
+      Number(raw) >= 0
+    ) {
+      return Number(raw);
+    }
   }
-  return summary;
+  return null;
+}
+
+function sortItemsClient(items: ProductSearchItem[], sortBy: SortOption): ProductSearchItem[] {
+  const copy = [...items];
+  copy.sort((a, b) => {
+    if (sortBy === "sku") {
+      return a.sku.localeCompare(b.sku);
+    }
+    if (sortBy === "price_asc" || sortBy === "price_desc") {
+      const pa = getSortPrice(a);
+      const pb = getSortPrice(b);
+      if (pa === null && pb === null) return a.sku.localeCompare(b.sku);
+      if (pa === null) return 1;
+      if (pb === null) return -1;
+      return sortBy === "price_asc" ? pa - pb : pb - pa;
+    }
+    if (a.is_exact_match !== b.is_exact_match) {
+      return a.is_exact_match ? -1 : 1;
+    }
+    const matchDiff = (b.matched_count ?? 0) - (a.matched_count ?? 0);
+    if (matchDiff !== 0) return matchDiff;
+    const diffCount = a.differences.length - b.differences.length;
+    if (diffCount !== 0) return diffCount;
+    const da = a.distance ?? 9999;
+    const db = b.distance ?? 9999;
+    if (da !== db) return da - db;
+    return a.sku.localeCompare(b.sku);
+  });
+  return copy;
+}
+
+function formatCompareValue(attribute: string, value: unknown): string {
+  if (PRICE_ATTRIBUTES.has(attribute)) {
+    const num = typeof value === "number" ? value : Number(value);
+    return formatMoney(Number.isFinite(num) ? num : null) ?? "-";
+  }
+  return String(value ?? "-");
 }
 
 function resolveDatasheetHref(
@@ -138,6 +237,27 @@ function formatSpecs(spec: ProductSpec): string {
   ].join(" | ");
 }
 
+function renderPriceTiersHtml(tiers?: PriceTierInfo | null): string {
+  const entries = getPriceTierEntries(tiers);
+  if (entries.length === 0) return '<span class="muted">-</span>';
+
+  const badges = entries
+    .map(
+      (e) =>
+        `<span class="tier-chip"><strong>${escapeHtml(e.label)}:</strong> ${escapeHtml(e.value)}</span>`
+    )
+    .join(" ");
+
+  const tierMeta: string[] = [];
+  if (tiers?.lowest_tier) tierMeta.push(`Lowest: ${escapeHtml(tiers.lowest_tier)}`);
+  if (tiers?.highest_tier) tierMeta.push(`Highest: ${escapeHtml(tiers.highest_tier)}`);
+
+  return `
+    <div class="tier-list">${badges}</div>
+    ${tierMeta.length > 0 ? `<div class="muted">${tierMeta.join(" · ")}</div>` : ""}
+  `;
+}
+
 function openPdfPrintWindow(params: {
   title: string;
   apiBaseUrl: string;
@@ -153,8 +273,14 @@ function openPdfPrintWindow(params: {
         <h2>1. Product Search Results</h2>
         <div class="meta">
           <div><strong>Query:</strong> ${escapeHtml(searchData.query)}</div>
+          <div><strong>Sort:</strong> ${escapeHtml(searchData.sort_by || "match")}</div>
           <div><strong>Response Time:</strong> ${escapeHtml(searchData.response_time_ms)} ms</div>
           <div><strong>Exact Match Found:</strong> ${searchData.exact_match_found ? "Yes" : "No"}</div>
+          ${
+            searchData.fallback_broad_search
+              ? `<div><strong>Search Mode:</strong> Broad fallback search</div>`
+              : ""
+          }
           ${searchData.notice ? `<div><strong>Notice:</strong> ${escapeHtml(searchData.notice)}</div>` : ""}
         </div>
         <table>
@@ -196,7 +322,7 @@ function openPdfPrintWindow(params: {
                       ${diffsHtml}
                     </td>
                     <td class="small">${escapeHtml(formatSpecs(item.specifications))}</td>
-                    <td class="small">${escapeHtml(formatPriceTiersText(item.price_tiers))}</td>
+                    <td class="small">${renderPriceTiersHtml(item.price_tiers)}</td>
                     <td class="small">
                       <a href="${escapeHtml(datasheetHref)}" target="_blank" rel="noreferrer">Open Datasheet PDF</a>
                     </td>
@@ -230,8 +356,8 @@ function openPdfPrintWindow(params: {
                 (row) => `
                   <tr class="${row.same ? "" : "diff-row"}">
                     <td><strong>${escapeHtml(row.attribute)}</strong></td>
-                    <td>${escapeHtml(row.model_a)}</td>
-                    <td>${escapeHtml(row.model_b)}</td>
+                    <td>${escapeHtml(formatCompareValue(row.attribute, row.model_a))}</td>
+                    <td>${escapeHtml(formatCompareValue(row.attribute, row.model_b))}</td>
                     <td>${row.same ? "Same" : "Different"}</td>
                   </tr>
                 `
@@ -260,6 +386,8 @@ function openPdfPrintWindow(params: {
     tr.diff-row td { background: #fffbeb; }
     .muted { color: #6b7280; font-size: 11px; }
     .small { font-size: 11px; }
+    .tier-list { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 3px; }
+    .tier-chip { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 4px; padding: 1px 5px; font-size: 10px; }
     .diffs { margin: 4px 0 0 16px; padding: 0; color: #9a3412; font-size: 11px; }
     @media print {
       body { margin: 12px; }
@@ -290,8 +418,15 @@ function openPdfPrintWindow(params: {
   win.document.close();
 }
 
-export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "" }) => {
+export const NhpSearchTab: React.FC<{ apiBaseUrl?: string; defaultTopN?: number }> = ({
+  apiBaseUrl = "",
+  defaultTopN = 10,
+}) => {
   const [query, setQuery] = useState("");
+  const [topN, setTopN] = useState<number>(defaultTopN);
+  const [sortBy, setSortBy] = useState<SortOption>("match");
+  const [pageSize, setPageSize] = useState<number>(5);
+  const [page, setPage] = useState<number>(1);
   const [status, setStatus] = useState("");
   const [searchData, setSearchData] = useState<SearchResponse | null>(null);
   const [skuA, setSkuA] = useState("ISOSO532PG");
@@ -306,23 +441,44 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
     setLoading(true);
     setStatus("Searching catalogue...");
     try {
+      const clampedTopN = Math.min(100, Math.max(1, Number(topN) || 10));
       const res = await fetch(`${apiBaseUrl}/api/products/search`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: trimmed, top_k: 5 }),
+        body: JSON.stringify({
+          query: trimmed,
+          top_k: clampedTopN,
+          top_n: clampedTopN,
+          sort_by: sortBy,
+        }),
       });
       if (!res.ok) {
         throw new Error(`Search failed (${res.status})`);
       }
       const data: SearchResponse = await res.json();
       setSearchData(data);
+      setPage(1);
       setStatus(
-        `Response: ${data.response_time_ms} ms | Exact Match: ${data.exact_match_found ? "Yes" : "No"}`
+        `Fetched ${data.results.length} results in ${data.response_time_ms} ms | Exact Match: ${
+          data.exact_match_found ? "Yes" : "No"
+        }`
       );
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "Failed to search catalogue.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSortChange = (nextSort: SortOption) => {
+    setSortBy(nextSort);
+    setPage(1);
+    if (searchData) {
+      setSearchData({
+        ...searchData,
+        sort_by: nextSort,
+        results: sortItemsClient(searchData.results, nextSort),
+      });
     }
   };
 
@@ -355,7 +511,15 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
     }
   };
 
-  const hasSearch = Boolean(searchData && searchData.results.length > 0);
+  const allResults = searchData?.results ?? [];
+  const totalPages = Math.max(1, Math.ceil(allResults.length / Math.max(1, pageSize)));
+  const safePage = Math.min(page, totalPages);
+  const pagedResults = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return allResults.slice(start, start + pageSize);
+  }, [allResults, safePage, pageSize]);
+
+  const hasSearch = allResults.length > 0;
   const hasCompare = Boolean(compareState && compareState.rows.length > 0);
 
   return (
@@ -381,6 +545,11 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
               compareState: hasCompare ? compareState : null,
             })
           }
+          style={{
+            ...secondaryButtonStyle,
+            opacity: loading || (!hasSearch && !hasCompare) ? 0.5 : 1,
+            cursor: loading || (!hasSearch && !hasCompare) ? "not-allowed" : "pointer",
+          }}
         >
           Export Full PDF
         </button>
@@ -388,21 +557,111 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
 
       <form
         onSubmit={handleSearch}
-        style={{ display: "flex", gap: 8, marginTop: 12, marginBottom: 12 }}
+        style={{
+          display: "flex",
+          gap: 8,
+          marginTop: 12,
+          marginBottom: 8,
+          flexWrap: "wrap",
+          alignItems: "center",
+        }}
       >
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="e.g. Find me an NHP contactor rated at 450V with IP56 protection and DIN rail mounting."
-          style={{ flex: 1, padding: 8 }}
+          style={{
+            ...controlInputStyle,
+            flex: "1 1 280px",
+            fontSize: 14,
+          }}
         />
-        <button type="submit" disabled={loading}>
-          Search
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+          Top N
+          <input
+            type="number"
+            min={1}
+            max={100}
+            value={topN}
+            onChange={(e) => setTopN(Number(e.target.value))}
+            style={{
+              ...controlInputStyle,
+              width: 72,
+              padding: "0 8px",
+            }}
+          />
+        </label>
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+          Sort
+          <select
+            value={sortBy}
+            onChange={(e) => handleSortChange(e.target.value as SortOption)}
+            style={{
+              ...controlInputStyle,
+              padding: "0 10px",
+            }}
+          >
+            <option value="match">Best Match</option>
+            <option value="price_asc">Price: Low to High</option>
+            <option value="price_desc">Price: High to Low</option>
+            <option value="sku">SKU (A-Z)</option>
+          </select>
+        </label>
+        <button
+          type="submit"
+          disabled={loading}
+          style={{
+            height: 38,
+            padding: "0 18px",
+            boxSizing: "border-box",
+            border: "1px solid #1d4ed8",
+            borderRadius: 6,
+            background: loading ? "#93c5fd" : "#2563eb",
+            color: "#fff",
+            fontSize: 14,
+            fontWeight: 600,
+            cursor: loading ? "not-allowed" : "pointer",
+            whiteSpace: "nowrap",
+            flexShrink: 0,
+          }}
+        >
+          {loading ? "Searching..." : "Search"}
         </button>
       </form>
 
+      <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 12, flexWrap: "wrap" }}>
+        <span style={{ fontSize: 12, color: "#6b7280" }}>Quick Top N:</span>
+        {[5, 10, 20, 50].map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            disabled={loading}
+            onClick={() => setTopN(preset)}
+            style={{
+              height: 26,
+              padding: "0 10px",
+              boxSizing: "border-box",
+              borderRadius: 6,
+              border: topN === preset ? "1px solid #2563eb" : "1px solid #cbd5e1",
+              background: topN === preset ? "#eff6ff" : "#fff",
+              color: topN === preset ? "#1d4ed8" : "#334155",
+              fontSize: 12,
+              fontWeight: topN === preset ? 700 : 400,
+              cursor: loading ? "not-allowed" : "pointer",
+            }}
+          >
+            {preset}
+          </button>
+        ))}
+      </div>
+
       {status && <p style={{ fontSize: 13, color: "#444" }}>{status}</p>}
+      {searchData?.fallback_broad_search && (
+        <p style={{ fontSize: 13, color: "#1d4ed8" }}>
+          Broad fallback search was used because strict metadata filters returned no hits.
+        </p>
+      )}
       {searchData?.notice && (
         <p style={{ fontSize: 13, color: "#9a5b00" }}>{searchData.notice}</p>
       )}
@@ -415,33 +674,71 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
               justifyContent: "space-between",
               alignItems: "center",
               marginBottom: 8,
+              gap: 8,
+              flexWrap: "wrap",
             }}
           >
-            <strong>Search Results ({searchData.results.length})</strong>
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() =>
-                openPdfPrintWindow({
-                  title: `NHP Search Results — "${searchData.query}"`,
-                  apiBaseUrl,
-                  searchData,
-                  compareState: null,
-                })
-              }
-            >
-              Export Search PDF
-            </button>
+            <strong>
+              Search Results ({allResults.length}) — Page {safePage} of {totalPages}
+            </strong>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12 }}>
+                Per page
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  style={{ ...controlInputStyle, height: 32, padding: "0 8px", fontSize: 12 }}
+                >
+                  <option value={5}>5</option>
+                  <option value={10}>10</option>
+                  <option value={20}>20</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() =>
+                  openPdfPrintWindow({
+                    title: `NHP Search Results (Page ${safePage}) — "${searchData.query}"`,
+                    apiBaseUrl,
+                    searchData: { ...searchData, results: pagedResults },
+                    compareState: null,
+                  })
+                }
+                style={secondaryButtonStyle}
+              >
+                Export Page PDF
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() =>
+                  openPdfPrintWindow({
+                    title: `NHP Search Results (All ${allResults.length}) — "${searchData.query}"`,
+                    apiBaseUrl,
+                    searchData,
+                    compareState: null,
+                  })
+                }
+                style={secondaryButtonStyle}
+              >
+                Export All PDF
+              </button>
+            </div>
           </div>
 
-          {searchData.results.map((item, itemIdx) => {
+          {pagedResults.map((item, itemIdx) => {
             const datasheetHref = resolveDatasheetHref(
               item.datasheet_url,
               apiBaseUrl,
               item.sku
             );
-            const tiersText = formatPriceTiersText(item.price_tiers);
+            const tierEntries = getPriceTierEntries(item.price_tiers);
             const rowKey = item.record_key || `${item.sku}-${item.model_number}-${itemIdx}`;
+            const matchedCount = item.matched_count ?? 0;
 
             return (
               <div
@@ -455,17 +752,58 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
               >
                 <strong>{item.product_name}</strong> —{" "}
                 <span>{item.is_exact_match ? "Exact Match" : "Alternative"}</span>
+                {item.is_exact_match ? (
+                  <span style={{ fontSize: 12, color: "#15803d", marginLeft: 6 }}>
+                    (Exact SKU/match{matchedCount > 0 ? `, ${matchedCount} spec match` : ""})
+                  </span>
+                ) : (
+                  matchedCount > 0 && (
+                    <span style={{ fontSize: 12, color: "#6b7280", marginLeft: 6 }}>
+                      ({matchedCount} spec match)
+                    </span>
+                  )
+                )}
                 <div style={{ fontSize: 13, color: "#555" }}>
                   SKU: {item.sku} | Model: {item.model_number} | Brand: {item.brand}
                 </div>
                 <div style={{ fontSize: 13, margin: "6px 0" }}>
                   {formatSpecs(item.specifications)}
                 </div>
-                {tiersText !== "-" && (
-                  <div style={{ fontSize: 13, margin: "6px 0", color: "#1e3a8a" }}>
-                    <strong>Price Tiers:</strong> {tiersText}
+
+                {tierEntries.length > 0 && (
+                  <div style={{ margin: "6px 0" }}>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, fontSize: 12 }}>
+                      {tierEntries.map((entry) => (
+                        <span
+                          key={`${rowKey}-${entry.label}`}
+                          style={{
+                            background: "#eff6ff",
+                            border: "1px solid #bfdbfe",
+                            color: "#1e3a8a",
+                            borderRadius: 4,
+                            padding: "2px 8px",
+                          }}
+                        >
+                          <strong>{entry.label}:</strong> {entry.value}
+                        </span>
+                      ))}
+                    </div>
+                    {(item.price_tiers?.lowest_tier || item.price_tiers?.highest_tier) && (
+                      <div style={{ fontSize: 11, color: "#6b7280", marginTop: 3 }}>
+                        {item.price_tiers?.lowest_tier
+                          ? `Lowest Tier: ${item.price_tiers.lowest_tier}`
+                          : ""}
+                        {item.price_tiers?.lowest_tier && item.price_tiers?.highest_tier
+                          ? " · "
+                          : ""}
+                        {item.price_tiers?.highest_tier
+                          ? `Highest Tier: ${item.price_tiers.highest_tier}`
+                          : ""}
+                      </div>
+                    )}
                   </div>
                 )}
+
                 <div>{item.match_explanation}</div>
                 {item.differences && item.differences.length > 0 && (
                   <ul
@@ -489,6 +827,38 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
               </div>
             );
           })}
+
+          {totalPages > 1 && (
+            <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                style={{
+                  ...secondaryButtonStyle,
+                  opacity: safePage <= 1 ? 0.5 : 1,
+                  cursor: safePage <= 1 ? "not-allowed" : "pointer",
+                }}
+              >
+                Prev
+              </button>
+              <span style={{ fontSize: 13 }}>
+                Page {safePage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                style={{
+                  ...secondaryButtonStyle,
+                  opacity: safePage >= totalPages ? 0.5 : 1,
+                  cursor: safePage >= totalPages ? "not-allowed" : "pointer",
+                }}
+              >
+                Next
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -514,24 +884,44 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
                 compareState,
               })
             }
+            style={secondaryButtonStyle}
           >
             Export Compare PDF
           </button>
         )}
       </div>
 
-      <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+      <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap", alignItems: "center" }}>
         <input
           value={skuA}
           onChange={(e) => setSkuA(e.target.value)}
           placeholder="SKU A"
+          style={{ ...controlInputStyle, width: 180 }}
         />
         <input
           value={skuB}
           onChange={(e) => setSkuB(e.target.value)}
           placeholder="SKU B"
+          style={{ ...controlInputStyle, width: 180 }}
         />
-        <button type="button" onClick={handleCompare} disabled={loading}>
+        <button
+          type="button"
+          onClick={handleCompare}
+          disabled={loading}
+          style={{
+            height: 38,
+            padding: "0 16px",
+            boxSizing: "border-box",
+            border: "1px solid #0f172a",
+            borderRadius: 6,
+            background: loading ? "#64748b" : "#0f172a",
+            color: "#fff",
+            fontSize: 13,
+            fontWeight: 600,
+            cursor: loading ? "not-allowed" : "pointer",
+            whiteSpace: "nowrap",
+          }}
+        >
           Compare
         </button>
       </div>
@@ -551,10 +941,10 @@ export const NhpSearchTab: React.FC<{ apiBaseUrl?: string }> = ({ apiBaseUrl = "
               <tr key={row.attribute}>
                 <td style={{ border: "1px solid #ddd", padding: 6 }}>{row.attribute}</td>
                 <td style={{ border: "1px solid #ddd", padding: 6 }}>
-                  {String(row.model_a ?? "-")}
+                  {formatCompareValue(row.attribute, row.model_a)}
                 </td>
                 <td style={{ border: "1px solid #ddd", padding: 6 }}>
-                  {String(row.model_b ?? "-")}
+                  {formatCompareValue(row.attribute, row.model_b)}
                 </td>
                 <td style={{ border: "1px solid #ddd", padding: 6 }}>
                   {row.same ? "Same" : "Different"}

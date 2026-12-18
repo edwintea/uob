@@ -94,6 +94,8 @@ class PriceTierInfo(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _normalize_tier_fields(cls, data: Any) -> Any:
+        if hasattr(data, "model_dump"):
+            data = data.model_dump()
         if not isinstance(data, dict):
             return data
         payload = dict(data)
@@ -152,17 +154,16 @@ class PriceTierInfo(BaseModel):
         )
 
 
-# Alias agar pemanggil lama atau baru tetap kompatibel
 PriceTierSpec = PriceTierInfo
 
 
 class TechnicalSpec(BaseModel):
-    voltage_raw: Optional[str] = None         # misal: "450V", "24V DC"
-    voltage_norm: Optional[str] = None        # misal: "450V", "24VDC"
-    current_a: Optional[float] = None         # misal: 32.0
-    phases: Optional[int] = None              # 1 atau 3
-    breaking_ka: Optional[float] = None       # misal: 10.0
-    ip_rating: Optional[str] = None           # misal: "IP56"
+    voltage_raw: Optional[str] = None
+    voltage_norm: Optional[str] = None
+    current_a: Optional[float] = None
+    phases: Optional[int] = None
+    breaking_ka: Optional[float] = None
+    ip_rating: Optional[str] = None
     mounting: Optional[MountingType] = None
     extra: Dict[str, Any] = Field(default_factory=dict)
 
@@ -215,7 +216,6 @@ class ProductRecord(BaseModel):
     datasheet_text: str = ""
     specs: TechnicalSpec = Field(default_factory=TechnicalSpec)
 
-    # Kolom harga pada katalog NHP (perbandingan antar price tier dalam record)
     new_price: Optional[float] = None
     t3_price: Optional[float] = None
     t2_price: Optional[float] = None
@@ -232,6 +232,8 @@ class ProductRecord(BaseModel):
         payload = dict(data)
 
         nested_tiers = payload.get("price_tiers")
+        if hasattr(nested_tiers, "model_dump"):
+            nested_tiers = nested_tiers.model_dump()
         if isinstance(nested_tiers, dict):
             for field_name, alias_keys in {
                 "new_price": ["new_price", "New Price"],

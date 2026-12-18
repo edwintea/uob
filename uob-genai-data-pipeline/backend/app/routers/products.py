@@ -5,11 +5,11 @@ import os
 import re
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -24,7 +24,7 @@ from app.models.product import (
 from app.repositories.state_store import get_job, upsert_job
 from app.services.catalog_ingestion import build_product_chunks
 from app.services.nhp_xlsx_parser import parse_xlsx_path_records, resolve_record_kind
-from app.services.product_search import ProductSearchService
+from app.services.product_search import ProductSearchService, SearchSortBy
 
 router = APIRouter(prefix="/api/products", tags=["products"])
 
@@ -100,29 +100,105 @@ def _fetch_chunks_for_sku(repo: Any, sku: str) -> List[Any]:
     return []
 
 
-def _format_price_tiers_summary(meta: Dict[str, Any]) -> str:
-    tiers = [
-        ("New Price", meta.get("new_price")),
-        ("T3", meta.get("t3_price")),
-        ("T2", meta.get("t2_price")),
-        ("List Price", meta.get("list_price")),
-    ]
-    present = [
-        (k, float(v))
-        for k, v in tiers
-        if v is not None and not (isinstance(v, float) and math.isnan(v)) and float(v) >= 0.0
-    ]
-    if not present:
-        return "-"
+def _to_valid_price(val: Any) -> Optional[float]:
+    if val is None or isinstance(val, bool):
+        return None
+    if isinstance(val, (int, float)):
+        num = float(val)
+        return None if (math.isnan(num) or math.isinf(num) or num < 0.0) else round(num, 2)
+    text = str(val).strip().replace("$", "").replace(",", "")
+    if not text:
+        return None
+    try:
+        num = float(text)
+        return None if (math.isnan(num) or math.isinf(num) or num < 0.0) else round(num, 2)
+    except ValueError:
+        return None
 
-    parts = [f"{k}: {v:,.2f}" for k, v in present]
-    low_k, low_v = min(present, key=lambda x: x[1])
-    high_k, high_v = max(present, key=lambda x: x[1])
-    spread = high_v - low_v
-    return (
-        " | ".join(parts)
-        + f" (Lowest: {low_k} {low_v:,.2f}, Highest: {high_k} {high_v:,.2f}, Spread: {spread:,.2f})"
-    )
+
+def _extract_price_from_text(text: str, patterns: List[str]) -> Optional[float]:
+    if not text:
+        return None
+    for pat in patterns:
+        m = re.search(pat, text, flags=re.IGNORECASE)
+        if m:
+            val = _to_valid_price(m.group(1))
+            if val is not None:
+                return val
+    return None
+
+
+def _build_price_tier_fields(meta: Dict[str, Any], full_text: str) -> Dict[str, str]:
+    new_price = _to_valid_price(meta.get("new_price"))
+    if new_price is None:
+        new_price = _extract_price_from_text(
+            full_text,
+            [r"\bnew[_\s-]*price\s*[:=]?\s*\$?\s*([0-9]+(?:\.[0-9]+)?)"],
+        )
+
+    t3_price = _to_valid_price(meta.get("t3_price"))
+    if t3_price is None:
+        t3_price = _extract_price_from_text(
+            full_text,
+            [r"\bt3[_\s-]*price\s*[:=]?\s*\$?\s*([0-9]+(?:\.[0-9]+)?)", r"\bT3\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)"],
+        )
+
+    t2_price = _to_valid_price(meta.get("t2_price"))
+    if t2_price is None:
+        t2_price = _extract_price_from_text(
+            full_text,
+            [r"\bt2[_\s-]*price\s*[:=]?\s*\$?\s*([0-9]+(?:\.[0-9]+)?)", r"\bT2\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)"],
+        )
+
+    list_price = _to_valid_price(meta.get("list_price"))
+    if list_price is None:
+        list_price = _extract_price_from_text(
+            full_text,
+            [r"\blist[_\s-]*price\s*[:=]?\s*\$?\s*([0-9]+(?:\.[0-9]+)?)"],
+        )
+
+    tier_pairs = [
+        ("New Price", new_price),
+        ("T3", t3_price),
+        ("T2", t2_price),
+        ("List Price", list_price),
+    ]
+    valid = [(label, val) for label, val in tier_pairs if val is not None]
+
+    lowest_price = _to_valid_price(meta.get("lowest_price"))
+    highest_price = _to_valid_price(meta.get("highest_price"))
+    lowest_tier = str(meta.get("lowest_tier") or "").strip() or None
+    highest_tier = str(meta.get("highest_tier") or "").strip() or None
+    tier_spread = _to_valid_price(meta.get("tier_spread"))
+
+    if valid:
+        low_k, low_v = min(valid, key=lambda x: x[1])
+        high_k, high_v = max(valid, key=lambda x: x[1])
+        if lowest_price is None:
+            lowest_price = low_v
+        if lowest_tier is None:
+            lowest_tier = low_k
+        if highest_price is None:
+            highest_price = high_v
+        if highest_tier is None:
+            highest_tier = high_k
+        if tier_spread is None:
+            tier_spread = round(high_v - low_v, 2)
+
+    def fmt_price(v: Optional[float]) -> str:
+        return f"{v:,.2f}" if v is not None else "-"
+
+    return {
+        "new_price": fmt_price(new_price),
+        "t3_price": fmt_price(t3_price),
+        "t2_price": fmt_price(t2_price),
+        "list_price": fmt_price(list_price),
+        "lowest_price": fmt_price(lowest_price),
+        "highest_price": fmt_price(highest_price),
+        "lowest_tier": lowest_tier or "-",
+        "highest_tier": highest_tier or "-",
+        "tier_spread": fmt_price(tier_spread),
+    }
 
 
 def _build_spec_rows(sku: str, chunks: List[Any]) -> List[Tuple[str, str]]:
@@ -195,6 +271,8 @@ def _build_spec_rows(sku: str, chunks: List[Any]) -> List[Tuple[str, str]]:
         else (breaking_ka if breaking_ka and str(breaking_ka) != "-1.0" else "-")
     )
 
+    price_fields = _build_price_tier_fields(merged_meta, full_text)
+
     rows: List[Tuple[str, str]] = [
         ("SKU", sku),
         ("Model Number", model_number or "-"),
@@ -207,7 +285,15 @@ def _build_spec_rows(sku: str, chunks: List[Any]) -> List[Tuple[str, str]]:
         ("Breaking Capacity", breaking_display),
         ("IP Rating", ip_rating or "-"),
         ("Mounting", mounting or "-"),
-        ("Price Tiers", _format_price_tiers_summary(merged_meta)),
+        ("New Price", price_fields["new_price"]),
+        ("T3 Price", price_fields["t3_price"]),
+        ("T2 Price", price_fields["t2_price"]),
+        ("List Price", price_fields["list_price"]),
+        ("Lowest Price", price_fields["lowest_price"]),
+        ("Highest Price", price_fields["highest_price"]),
+        ("Lowest Tier", price_fields["lowest_tier"]),
+        ("Highest Tier", price_fields["highest_tier"]),
+        ("Tier Spread", price_fields["tier_spread"]),
         ("Datasheet Endpoint", f"/api/products/{sku}/datasheet.pdf"),
     ]
 
@@ -330,7 +416,15 @@ def _render_datasheet_pdf_table(sku: str, rows: List[Tuple[str, str]]) -> bytes:
 
 class SearchRequest(BaseModel):
     query: str = Field(..., min_length=1)
-    top_k: int = Field(default=5, ge=1, le=20)
+    top_k: int = Field(default=5, ge=1, le=100)
+    top_n: Optional[int] = Field(default=None, ge=1, le=100)
+    sort_by: SearchSortBy = Field(default="match")
+
+    @model_validator(mode="after")
+    def _apply_top_n_alias(self) -> "SearchRequest":
+        if self.top_n is not None:
+            self.top_k = self.top_n
+        return self
 
 
 class CompareRequest(BaseModel):
@@ -545,7 +639,11 @@ def get_product_ingest_job(job_id: str):
 def search_products(req: SearchRequest):
     if _search_service is None:
         raise HTTPException(status_code=503, detail="Product search service not initialized")
-    return _search_service.search_products(query=req.query, top_k=req.top_k)
+    return _search_service.search_products(
+        query=req.query,
+        top_k=req.top_k,
+        sort_by=req.sort_by,
+    )
 
 
 @router.post("/compare")

@@ -1,9 +1,55 @@
+import copy
 import math
 import re
+import threading
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from app.repositories.product_repo import ProductVectorRepository
+
+SearchSortBy = Literal["match", "price_asc", "price_desc", "sku"]
+
+_SEARCH_CACHE_TTL_S = 60.0
+_SEARCH_CACHE_MAX_ENTRIES = 256
+_SEARCH_CACHE_LOCK = threading.Lock()
+_SEARCH_CACHE: Dict[Tuple[str, int, str], Tuple[float, Dict[str, Any]]] = {}
+
+
+def invalidate_search_cache() -> None:
+    """Call after re-ingestion so cached results never serve stale catalog data."""
+    with _SEARCH_CACHE_LOCK:
+        _SEARCH_CACHE.clear()
+
+
+def _get_cached_search(
+    cache_key: Tuple[str, int, str],
+) -> Optional[Dict[str, Any]]:
+    now = time.monotonic()
+    with _SEARCH_CACHE_LOCK:
+        entry = _SEARCH_CACHE.get(cache_key)
+        if not entry:
+            return None
+        expires_at, payload = entry
+        if now >= expires_at:
+            _SEARCH_CACHE.pop(cache_key, None)
+            return None
+        return copy.deepcopy(payload)
+
+
+def _set_cached_search(
+    cache_key: Tuple[str, int, str],
+    payload: Dict[str, Any],
+) -> None:
+    now = time.monotonic()
+    with _SEARCH_CACHE_LOCK:
+        if len(_SEARCH_CACHE) >= _SEARCH_CACHE_MAX_ENTRIES:
+            expired_keys = [k for k, (exp, _) in _SEARCH_CACHE.items() if now >= exp]
+            for k in expired_keys:
+                _SEARCH_CACHE.pop(k, None)
+            if len(_SEARCH_CACHE) >= _SEARCH_CACHE_MAX_ENTRIES:
+                oldest_key = next(iter(_SEARCH_CACHE))
+                _SEARCH_CACHE.pop(oldest_key, None)
+        _SEARCH_CACHE[cache_key] = (now + _SEARCH_CACHE_TTL_S, copy.deepcopy(payload))
 
 
 def _normalize_mounting(value: Optional[str]) -> Optional[str]:
@@ -41,7 +87,7 @@ def _extract_mounting_from_meta(meta: Dict[str, Any]) -> Optional[str]:
 
 
 def _clean_numeric(value: Any) -> Optional[float]:
-    if value in (None, "", -1, "-1"):
+    if value in (None, "", -1, "-1") or isinstance(value, bool):
         return None
     try:
         num = float(value)
@@ -60,7 +106,7 @@ def _clean_price_numeric(value: Any) -> Optional[float]:
 
 
 def _clean_int(value: Any) -> Optional[int]:
-    if value in (None, "", -1, "-1"):
+    if value in (None, "", -1, "-1") or isinstance(value, bool):
         return None
     try:
         num = int(float(value))
@@ -90,28 +136,40 @@ def _extract_price_tiers_from_meta(
     if new_price is None:
         new_price = _extract_price_from_text(
             doc_text,
-            [r"\bnew[_\s-]*price\s*[:=]?\s*\$?\s*([0-9]+(?:\.[0-9]+)?)", r"\bNew Price\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)"],
+            [
+                r"\bnew[_\s-]*price\s*[:=]?\s*\$?\s*([0-9]+(?:\.[0-9]+)?)",
+                r"\bNew Price\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)",
+            ],
         )
 
     t3_price = _clean_price_numeric(meta.get("t3_price"))
     if t3_price is None:
         t3_price = _extract_price_from_text(
             doc_text,
-            [r"\bt3[_\s-]*price\s*[:=]?\s*\$?\s*([0-9]+(?:\.[0-9]+)?)", r"\bT3\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)"],
+            [
+                r"\bt3[_\s-]*price\s*[:=]?\s*\$?\s*([0-9]+(?:\.[0-9]+)?)",
+                r"\bT3\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)",
+            ],
         )
 
     t2_price = _clean_price_numeric(meta.get("t2_price"))
     if t2_price is None:
         t2_price = _extract_price_from_text(
             doc_text,
-            [r"\bt2[_\s-]*price\s*[:=]?\s*\$?\s*([0-9]+(?:\.[0-9]+)?)", r"\bT2\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)"],
+            [
+                r"\bt2[_\s-]*price\s*[:=]?\s*\$?\s*([0-9]+(?:\.[0-9]+)?)",
+                r"\bT2\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)",
+            ],
         )
 
     list_price = _clean_price_numeric(meta.get("list_price"))
     if list_price is None:
         list_price = _extract_price_from_text(
             doc_text,
-            [r"\blist[_\s-]*price\s*[:=]?\s*\$?\s*([0-9]+(?:\.[0-9]+)?)", r"\bList Price\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)"],
+            [
+                r"\blist[_\s-]*price\s*[:=]?\s*\$?\s*([0-9]+(?:\.[0-9]+)?)",
+                r"\bList Price\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)",
+            ],
         )
 
     tier_pairs = [
@@ -214,6 +272,10 @@ def _extract_specs_from_meta(meta: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _count_populated_specs(specs: Dict[str, Any]) -> int:
+    return sum(1 for v in specs.values() if v not in (None, "", "N/A"))
+
+
 def _evaluate_match(
     specs: Dict[str, Any],
     spec_filters: Dict[str, Any],
@@ -281,34 +343,73 @@ def _evaluate_match(
     return is_exact, matched_points, differences
 
 
-def _lexical_hits_from_collection(repo: Any, query: str, limit: int = 20) -> List[Dict[str, Any]]:
-    """Best-effort SKU / product_name lexical match against Chroma collection."""
+def _lexical_hits_from_collection(
+    repo: Any,
+    query: str,
+    limit: int = 20,
+    allow_token_scan: bool = False,
+) -> List[Dict[str, Any]]:
+    """Direct SKU lookup first, then bounded token scan fallback when needed."""
     q_norm = " ".join(query.lower().split())
+    q_upper = query.strip().upper()
     if not q_norm:
-        return []
-    tokens = [t for t in re.findall(r"[a-z0-9]+", q_norm) if len(t) >= 2]
-    if not tokens:
         return []
 
     collection = getattr(repo, "collection", None)
     if collection is None or not hasattr(collection, "get"):
         return []
 
+    if q_upper and re.fullmatch(r"[A-Z0-9._-]{3,}", q_upper):
+        try:
+            exact_got = collection.get(
+                where={
+                    "$and": [
+                        {"sku": {"$eq": q_upper}},
+                        {"record_kind": {"$eq": "NHP_PRODUCT"}},
+                    ]
+                },
+                include=["metadatas", "documents"],
+            )
+            e_ids = (exact_got or {}).get("ids") or []
+            e_metas = (exact_got or {}).get("metadatas") or []
+            e_docs = (exact_got or {}).get("documents") or []
+            if e_metas:
+                return [
+                    {
+                        "chunk_id": e_ids[i] if i < len(e_ids) else q_upper,
+                        "metadata": e_metas[i],
+                        "document": e_docs[i] if i < len(e_docs) else "",
+                        "distance": 0.01,
+                        "exact_lexical": True,
+                    }
+                    for i in range(min(len(e_metas), limit))
+                    if isinstance(e_metas[i], dict)
+                ]
+        except Exception:
+            pass
+
+    if not allow_token_scan:
+        return []
+
+    tokens = [t for t in re.findall(r"[a-z0-9]+", q_norm) if len(t) >= 2]
+    if not tokens:
+        return []
+
+    scan_limit = min(max(limit * 10, 200), 600)
     try:
         got = collection.get(
-            where={"record_kind": "NHP_PRODUCT"},
-            limit=2000,
-            include=["metadatas", "documents"],
+            where={"record_kind": {"$eq": "NHP_PRODUCT"}},
+            limit=scan_limit,
+            include=["metadatas"],
         )
     except Exception:
         try:
-            got = collection.get(limit=2000, include=["metadatas", "documents"])
+            got = collection.get(limit=scan_limit, include=["metadatas"])
         except Exception:
             return []
 
     ids = (got or {}).get("ids") or []
     metas = (got or {}).get("metadatas") or []
-    docs = (got or {}).get("documents") or []
 
     scored: List[Tuple[float, Dict[str, Any]]] = []
     for idx, meta in enumerate(metas):
@@ -316,8 +417,7 @@ def _lexical_hits_from_collection(repo: Any, query: str, limit: int = 20) -> Lis
             continue
         sku = str(meta.get("sku") or "").strip()
         name = str(meta.get("product_name") or "").strip()
-        doc = str(docs[idx] if idx < len(docs) else "")
-        hay = f"{sku} {name} {doc}".lower()
+        hay = f"{sku} {name}".lower()
 
         score = 0.0
         if sku.lower() == q_norm:
@@ -340,7 +440,7 @@ def _lexical_hits_from_collection(repo: Any, query: str, limit: int = 20) -> Lis
                     {
                         "chunk_id": ids[idx] if idx < len(ids) else sku,
                         "metadata": meta,
-                        "document": doc,
+                        "document": "",
                         "distance": round(max(0.01, 1.0 / score), 4),
                         "exact_lexical": score >= 50.0,
                     },
@@ -351,94 +451,204 @@ def _lexical_hits_from_collection(repo: Any, query: str, limit: int = 20) -> Lis
     return [item for _, item in scored[:limit]]
 
 
+def _extract_sort_price(item: Dict[str, Any]) -> Optional[float]:
+    tiers = item.get("price_tiers") or {}
+    for key in ("new_price", "lowest_price", "t3_price", "t2_price", "list_price"):
+        val = _clean_price_numeric(tiers.get(key))
+        if val is not None:
+            return val
+    return None
+
+
+def _sort_search_items(items: List[Dict[str, Any]], sort_by: SearchSortBy) -> List[Dict[str, Any]]:
+    def match_key(it: Dict[str, Any]) -> Tuple[int, int, int, float, str]:
+        is_exact_rank = 0 if it.get("is_exact_match") else 1
+        lexical_rank = 0 if it.get("_exact_lexical") else 1
+        diff_count = len(it.get("differences") or [])
+        dist = it.get("distance")
+        dist_val = (
+            float(dist)
+            if isinstance(dist, (int, float)) and not math.isnan(float(dist))
+            else 9999.0
+        )
+        sku_str = str(it.get("sku") or "")
+        return (is_exact_rank, lexical_rank, diff_count, dist_val, sku_str)
+
+    if sort_by == "sku":
+        return sorted(items, key=lambda it: (str(it.get("sku") or "").lower(), match_key(it)))
+
+    if sort_by == "price_asc":
+        def asc_key(it: Dict[str, Any]) -> Tuple[int, float, Tuple[int, int, int, float, str]]:
+            p = _extract_sort_price(it)
+            return (0 if p is not None else 1, p if p is not None else float("inf"), match_key(it))
+        return sorted(items, key=asc_key)
+
+    if sort_by == "price_desc":
+        def desc_key(it: Dict[str, Any]) -> Tuple[int, float, Tuple[int, int, int, float, str]]:
+            p = _extract_sort_price(it)
+            return (0 if p is not None else 1, -p if p is not None else float("inf"), match_key(it))
+        return sorted(items, key=desc_key)
+
+    return sorted(items, key=match_key)
+
+
 class ProductSearchService:
     def __init__(self, repo: ProductVectorRepository, llm_explain_fn=None) -> None:
         self.repo = repo
         self.llm_explain_fn = llm_explain_fn
 
-    def search_products(self, query: str, top_k: int = 5) -> Dict[str, Any]:
+    def search_products(
+        self,
+        query: str,
+        top_k: int = 5,
+        sort_by: SearchSortBy = "match",
+        bypass_cache: bool = False,
+    ) -> Dict[str, Any]:
         started = time.perf_counter()
+        q_upper = query.strip().upper()
+        normalized_query = " ".join(query.strip().lower().split())
+        cache_key = (normalized_query, int(top_k), str(sort_by))
+
+        if not bypass_cache:
+            cached = _get_cached_search(cache_key)
+            if cached is not None:
+                cached["response_time_ms"] = round((time.perf_counter() - started) * 1000, 1)
+                cached["cache_hit"] = True
+                return cached
+
         spec_filters = parse_query_specs(query)
         where_clause = _build_chroma_where(spec_filters)
+        candidate_limit = min(max(top_k, 16), 60)
 
-        lexical_hits = _lexical_hits_from_collection(self.repo, query=query, limit=top_k * 2)
+        t_lex_start = time.perf_counter()
+        lexical_hits = _lexical_hits_from_collection(
+            self.repo,
+            query=query,
+            limit=min(top_k, 10),
+            allow_token_scan=False,
+        )
+        lex_ms = round((time.perf_counter() - t_lex_start) * 1000, 1)
 
-        raw_hits = self.repo.search(query=query, top_k=max(top_k * 2, 10), where_filter=where_clause)
-        fallback_used = False
-        if not raw_hits and where_clause:
-            raw_hits = self.repo.search(query=query, top_k=max(top_k * 2, 10), where_filter=None)
-            fallback_used = True
+        first_lex_sku = (
+            str((lexical_hits[0].get("metadata") or {}).get("sku") or "").strip().upper()
+            if lexical_hits
+            else ""
+        )
+        exact_sku_only = (
+            not spec_filters
+            and len(lexical_hits) == 1
+            and bool(lexical_hits[0].get("exact_lexical"))
+            and bool(q_upper)
+            and first_lex_sku == q_upper
+            and re.fullmatch(r"[A-Z0-9._-]{3,}", q_upper) is not None
+        )
+
+        if exact_sku_only:
+            raw_hits = []
+            fallback_used = False
+            vec_ms = 0.0
+        else:
+            t_vec_start = time.perf_counter()
+            raw_hits = self.repo.search(
+                query=query,
+                top_k=candidate_limit,
+                where_filter=where_clause,
+            )
+            fallback_used = False
+            if not raw_hits and where_clause:
+                raw_hits = self.repo.search(
+                    query=query,
+                    top_k=candidate_limit,
+                    where_filter=None,
+                )
+                fallback_used = True
+            vec_ms = round((time.perf_counter() - t_vec_start) * 1000, 1)
+
+            if len(lexical_hits) + len(raw_hits or []) < min(top_k, 10):
+                t_scan_start = time.perf_counter()
+                extra_lex = _lexical_hits_from_collection(
+                    self.repo,
+                    query=query,
+                    limit=min(top_k, 20),
+                    allow_token_scan=True,
+                )
+                lex_ms = round(lex_ms + (time.perf_counter() - t_scan_start) * 1000, 1)
+                lexical_hits = lexical_hits + extra_lex
 
         combined_hits = lexical_hits + list(raw_hits or [])
 
-        by_sku: Dict[str, Dict[str, Any]] = {}
+        candidates: List[Dict[str, Any]] = []
+        seen_skus = set()
+
         for hit in combined_hits:
             meta = hit.get("metadata") or {}
             sku = meta.get("sku") or hit.get("chunk_id")
-            if not sku or sku in by_sku:
+            if not sku or sku in seen_skus:
                 continue
+            seen_skus.add(sku)
 
             doc_text = str(hit.get("document") or hit.get("text") or "")
             specs = _extract_specs_from_meta(meta)
+            detected_specs_count = _count_populated_specs(specs)
             price_tiers = _extract_price_tiers_from_meta(meta, doc_text=doc_text)
             is_exact_spec, matched_pts, diffs = _evaluate_match(specs, spec_filters)
             is_exact_lexical = bool(hit.get("exact_lexical"))
 
-            if spec_filters:
-                is_exact_match = is_exact_spec
+            is_exact_match = is_exact_spec if spec_filters else is_exact_lexical
+
+            if matched_pts and not diffs:
+                explanation = f"Matches specifications: {', '.join(matched_pts)}."
+            elif diffs:
+                explanation = (
+                    f"Closest alternative (not an exact match). Differences: {'; '.join(diffs)}."
+                )
+            elif is_exact_lexical:
+                explanation = "Exact SKU or product name match in catalogue."
             else:
-                is_exact_match = is_exact_lexical
+                explanation = "Semantically relevant to the product description and specifications."
 
-            if self.llm_explain_fn and (matched_pts or diffs):
-                try:
-                    explanation = self.llm_explain_fn(
-                        query=query,
-                        product_name=meta.get("product_name", ""),
-                        specs=specs,
-                        matched_points=matched_pts,
-                        differences=diffs,
-                    )
-                except Exception:
-                    explanation = ""
-            else:
-                explanation = ""
+            candidates.append(
+                {
+                    "product_name": meta.get("product_name", ""),
+                    "sku": sku,
+                    "model_number": meta.get("model_number", ""),
+                    "brand": meta.get("brand", ""),
+                    "supplier": meta.get("supplier", "NHP"),
+                    "specifications": specs,
+                    "detected_specs_count": detected_specs_count,
+                    "price_tiers": price_tiers,
+                    "datasheet_url": meta.get("datasheet_url") or None,
+                    "is_exact_match": is_exact_match,
+                    "matched_count": len(matched_pts),
+                    "query_spec_count": len(spec_filters),
+                    "differences": diffs,
+                    "match_explanation": explanation,
+                    "distance": hit.get("distance"),
+                    "_exact_lexical": is_exact_lexical,
+                }
+            )
 
-            if not explanation:
-                if matched_pts and not diffs:
-                    explanation = f"Matches specifications: {', '.join(matched_pts)}."
-                elif diffs:
-                    explanation = (
-                        f"Closest alternative (not an exact match). Differences: {'; '.join(diffs)}."
-                    )
-                elif is_exact_lexical:
-                    explanation = "Exact SKU or product name match in catalogue."
-                else:
-                    explanation = "Semantically relevant to the product description and specifications."
+        sorted_candidates = _sort_search_items(candidates, sort_by=sort_by)
+        items = [
+            {k: v for k, v in item.items() if not k.startswith("_")}
+            for item in sorted_candidates[:top_k]
+        ]
 
-            by_sku[sku] = {
-                "product_name": meta.get("product_name", ""),
-                "sku": sku,
-                "model_number": meta.get("model_number", ""),
-                "brand": meta.get("brand", ""),
-                "supplier": meta.get("supplier", "NHP"),
-                "specifications": specs,
-                "price_tiers": price_tiers,
-                "datasheet_url": meta.get("datasheet_url") or None,
-                "is_exact_match": is_exact_match,
-                "differences": diffs,
-                "match_explanation": explanation,
-                "distance": hit.get("distance"),
-            }
-            if len(by_sku) >= top_k:
-                break
-
-        items = list(by_sku.values())
         has_exact = any(item["is_exact_match"] for item in items)
         elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
 
-        return {
+        payload: Dict[str, Any] = {
             "query": query,
+            "sort_by": sort_by,
+            "top_k": top_k,
+            "query_spec_count": len(spec_filters),
             "response_time_ms": elapsed_ms,
+            "timing_ms": {
+                "lexical": lex_ms,
+                "vector": vec_ms,
+                "total": elapsed_ms,
+            },
+            "cache_hit": False,
             "exact_match_found": has_exact,
             "fallback_broad_search": fallback_used,
             "notice": (
@@ -448,6 +658,11 @@ class ProductSearchService:
             ),
             "results": items,
         }
+
+        if not bypass_cache:
+            _set_cached_search(cache_key, payload)
+
+        return payload
 
     def compare_models(self, sku_a: str, sku_b: str) -> Dict[str, Any]:
         chunks_a = self.repo.get_chunks_by_sku(sku_a)
